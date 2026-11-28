@@ -75,6 +75,65 @@ final class CaptureTextRecognizerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Images/\(image.fingerprint).vision.json").path))
     }
 
+    func testTextOnlyCapturePersistsOCRWithoutImageAndCanRetry() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(root: root)
+        let image = try fixtureImage(changed: true)
+        let legacyContext = fixtureContext(at: 90, windowID: 2)
+        try await store.record(image: image, context: legacyContext, agent: .codex, organize: false)
+        let context = fixtureContext()
+        try await store.record(image: image, context: context, agent: .codex, organize: true,
+                               extractedText: "Only OCR text", storeImage: false)
+        let captures = try await store.captures(ids: [context.id])
+        let capture = try XCTUnwrap(captures.first)
+        let legacyCaptures = try await store.captures(ids: [legacyContext.id])
+        let legacy = try XCTUnwrap(legacyCaptures.first)
+        XCTAssertNotEqual(capture.imageID, legacy.imageID)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.imageURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: capture.imageURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capture.textURL.path))
+        XCTAssertEqual(try String(contentsOf: capture.textURL, encoding: .utf8), "Only OCR text")
+        let recognized = try await store.recognizeImageText(id: capture.imageID)
+        XCTAssertEqual(recognized, "Only OCR text")
+        let needsIndex = try await store.imageNeedsTextIndex(capture.imageID)
+        XCTAssertFalse(needsIndex)
+
+        let claimed = try await store.claimNextJob(immediately: true)
+        let job = try XCTUnwrap(claimed)
+        XCTAssertEqual(job.sourceIDs, [context.id])
+        try await store.finishJob(id: job.id, state: .failed)
+        try await store.retryJob(id: job.id)
+        let retriedClaim = try await store.claimNextJob(immediately: true, jobID: job.id)
+        let retried = try XCTUnwrap(retriedClaim)
+        XCTAssertEqual(retried.sourceIDs, [context.id])
+    }
+
+    func testTextOnlyNearDuplicateKeepsChangedOCR() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(root: root)
+        func frame(cursor: Bool) throws -> CapturedImage {
+            let context = CGContext(data: nil, width: 320, height: 320, bitsPerComponent: 8, bytesPerRow: 1280,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.setFillColor(CGColor(gray: 0.95, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 320, height: 320))
+            context.setFillColor(CGColor(gray: 0.15, alpha: 1))
+            for y in stride(from: 40, to: 280, by: 20) { context.fill(CGRect(x: 20, y: y, width: 200, height: 8)) }
+            if cursor { context.fill(CGRect(x: 240, y: 150, width: 2, height: 12)) }
+            return try CapturedImage(image: XCTUnwrap(context.makeImage()))
+        }
+        try await store.record(image: frame(cursor: false), context: fixtureContext(at: 100), agent: .codex, organize: false,
+                               extractedText: "before", storeImage: false)
+        try await store.record(image: frame(cursor: true), context: fixtureContext(at: 130), agent: .codex, organize: false,
+                               extractedText: "after", storeImage: false)
+        let snapshot = try await store.snapshot()
+        XCTAssertEqual(snapshot.captureCount, 2)
+        XCTAssertEqual(snapshot.imageCount, 2)
+        let texts = try await store.snapshot(query: "after")
+        XCTAssertEqual(texts.captureCount, 1)
+    }
+
     func testExpiredScreenshotDoesNotProduceDocument() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

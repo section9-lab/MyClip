@@ -11,7 +11,7 @@
 | `MyClip/UI/` | 多个界面共用的视图和 macOS 兼容辅助代码 |
 | `MyClip/Core/` | Swift Package `MyClipCore`，不依赖应用界面；按职责划分子目录 |
 | `MyClip/Core/Storage/` | `LibraryStore` 的初始化、数据库结构与迁移、资料库快照、SQLite 封装 |
-| `MyClip/Core/Capture/` | 截图、触发规则、过滤、OCR、截图存储 |
+| `MyClip/Core/Capture/` | 截图、触发规则、过滤、OCR、文本来源存储 |
 | `MyClip/Core/Memory/` | Markdown 文件、检索、链接、索引、校验、整理后的写回 |
 | `MyClip/Core/Organization/` | 整理队列、批次、交接与重试 |
 | `MyClip/Core/Agent/` | ACP 通信、会话、执行记录、用量 |
@@ -34,11 +34,11 @@ Memory 仅保存有来源依据的上下文：`Daily/` 记录经过，`Wiki/` �
 
 ## 两条记忆管道
 
-截图进来以后分两步写，**职责不重叠**，Agent 一次只做一件事：
+新截图先在内存中完成 OCR，再只保存文本和来源元数据；随后分两步写 Memory，**职责不重叠**，Agent 一次只做一件事：
 
 | 管道 | 触发 | 写入范围 | 代码入口 |
 |---|---|---|---|
-| 实时（batch） | 新截图最多攒 5 分钟成一批（≤8 张），批次之间不额外等待 | 只写 `Daily/YYYY/MM/DD/YYYY-MM-DD-HH-主题.md`（一个事件一个文件，不建当天索引）；不改 Wiki、根文件，不调工具，不返回任务 JSON | `DayPrompt.daily`，`MemoryRules.dailyWriting` |
+| 实时（batch） | 新来源最多攒 5 分钟成一批（≤10 条），批次之间不额外等待 | 只写 `Daily/YYYY/MM/DD/YYYY-MM-DD-HH-主题.md`（一个事件一个文件，不建当天索引）；不改 Wiki、根文件，不调工具，不返回任务 JSON | `DayPrompt.daily`，`MemoryRules.dailyWriting` |
 | 定期整理（digest） | 每小时一次，且上次整理后有 Daily 页面变化 | 读水位线之后的 Daily，归纳进 `Wiki/`、`Memory.md`、`Now.md`、`Profile.md`；调用看板工具（`board_list` / `board_add` / `board_update` / `board_delete`）与日历工具（`calendar_list` / `calendar_add` / `calendar_update` / `calendar_delete`）分别维护两个独立功能 | `DayPrompt.digest`，`MemoryDigest`，`MemoryRules.reviewWriting` |
 
 - 水位线是 `vault_meta.digest_at`，取上次 digest 的开始时间，所以整理期间新写的页面下一轮会读到；每次最多 8 个 Daily 页（`MemoryDigest.scopeLimit`），积压小时数会在之后几轮补齐。
@@ -50,7 +50,7 @@ Memory 仅保存有来源依据的上下文：`Daily/` 记录经过，`Wiki/` �
 
 ```mermaid
 flowchart TB
-    S["截图 + OCR"] --> Q["pending_captures"]
+    S["截图 → 内存 OCR → 文本"] --> Q["pending_captures"]
     Q --> B["① batch<br/>DayPrompt.daily"]
     B -->|"只写"| D["Daily/年/月/日.md<br/>Daily/…/主题.md"]
     B -.->|"不写"| NO["Wiki / Memory.md / Profile.md / Now.md"]

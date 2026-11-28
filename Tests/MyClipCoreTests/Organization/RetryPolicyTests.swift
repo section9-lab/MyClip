@@ -172,16 +172,16 @@ final class RetryPolicyTests: XCTestCase {
 
     func testRetriesAndCapturesRunInReadyTimeOrderWithoutAnInterJobWait() async throws {
         let store = try LibraryStore(root: directory)
-        for offset in 0..<9 {
+        for offset in 0..<11 {
             try await store.record(image: fixtureImage(changed: true, x: offset), context: fixtureContext(at: 100 + TimeInterval(offset)), agent: .claude, organize: true)
         }
         let firstClaimed = try await store.claimNextJob(at: date(400))
         let first = try XCTUnwrap(firstClaimed)
-        XCTAssertEqual(first.sourceIDs.count, 8, "One older capture stays behind the batch")
+        XCTAssertEqual(first.sourceIDs.count, OrganizationQueue.batchSize, "One older capture stays behind the batch")
 
         try await store.scheduleRetry(id: first.id, error: "Agent 响应超时，将自动重试。", at: date(460))
         var queue = try await store.organizationQueue(at: date(450))
-        XCTAssertEqual(queue.readyAt, date(408), "The leftover capture is due 300s after it was recorded")
+        XCTAssertEqual(queue.readyAt, date(410), "The leftover capture is due 300s after it was recorded")
         let freshClaimed = try await store.claimNextJob(at: date(450))
         let fresh = try XCTUnwrap(freshClaimed)
         XCTAssertEqual(fresh.sourceIDs.count, 1)

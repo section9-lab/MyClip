@@ -23,7 +23,7 @@ export const guides = [
     title: "How to search your screen history on Mac",
     pageTitle: "How to Search Screen History on Mac — MyClip",
     description:
-      "Find a captured screen in MyClip: search its text, filter by app or date, and open the original screenshot to check what you saw.",
+      "Find a captured screen in MyClip: search its OCR text, filter by app or date, and open the saved text record to check what was recognized.",
     source: "docs/guides/search-screen-history.md",
   },
   {

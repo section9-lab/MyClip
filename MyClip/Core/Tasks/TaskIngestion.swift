@@ -204,7 +204,7 @@ extension LibraryStore {
 
     public func taskIngestionCaptures(_ stage: TaskIngestion) throws -> [ClipCapture] {
         try availableCaptures(ids: stage.sourceIDs.sorted { $0.uuidString < $1.uuidString })
-            .filter { FileManager.default.fileExists(atPath: $0.imageURL.path) }.sorted { $0.date < $1.date }
+            .filter { $0.hasSource }.sorted { $0.date < $1.date }
     }
 
     public func taskIngestionSummary() throws -> TaskIngestionSummary {

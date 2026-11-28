@@ -58,7 +58,8 @@ final class OrganizationQueueTests: XCTestCase {
         XCTAssertFalse(MemoryPrompt.filePrompt(captures: captures).contains("Legacy OCR"))
     }
 
-    func testMouseCapturesUseEightImageBatchLimitInChronologicalOrder() async throws {
+    func testMouseCapturesUseTenSourceBatchLimitInChronologicalOrder() async throws {
+        XCTAssertEqual(OrganizationQueue.batchSize, 10)
         let store = try LibraryStore(root: directory)
         var sources: [UUID] = []
         for index in 0..<35 {
@@ -69,7 +70,7 @@ final class OrganizationQueueTests: XCTestCase {
                 agent: .codex, organize: true, extractedText: "OCR \(index)")
         }
         let job = try await claim(store, at: 400)
-        XCTAssertEqual(job.sourceIDs, Array(sources.prefix(8)))
+        XCTAssertEqual(job.sourceIDs, Array(sources.prefix(OrganizationQueue.batchSize)))
     }
 
     func testLongOCRDoesNotLimitImageBatch() async throws {
@@ -89,7 +90,7 @@ final class OrganizationQueueTests: XCTestCase {
     func testMixedTriggersKeepSameImageSourcesOnRetry() async throws {
         let store = try LibraryStore(root: directory)
         var sources: [UUID] = []
-        for index in 0..<9 {
+        for index in 0..<20 {
             var context = fixtureContext(at: 100 + Double(index))
             context.reason = index.isMultiple(of: 2) ? .enter : .scrollIdle
             sources.append(context.id)
@@ -97,7 +98,7 @@ final class OrganizationQueueTests: XCTestCase {
                 agent: .codex, organize: true, extractedText: "OCR \(index)")
         }
         let first = try await claim(store, at: 400)
-        XCTAssertEqual(first.sourceIDs, Array(sources.prefix(8)))
+        XCTAssertEqual(first.sourceIDs, Array(sources.prefix(OrganizationQueue.batchSize)))
         let original = try await store.organizationCaptures(jobID: first.id)
         try await store.indexImageText(id: original[1].imageID, text: "Changed OCR")
         try await store.finishJob(id: first.id, state: .failed)
@@ -144,13 +145,13 @@ final class OrganizationQueueTests: XCTestCase {
         XCTAssertEqual(try database.run("PRAGMA user_version").first?["user_version"], String(migratedVersion), "Reopening must not downgrade the schema version")
     }
 
-    func testDispatchCombinesOldTinyBatchesIntoEightImages() async throws {
+    func testDispatchCombinesOldTinyBatchesIntoTenSources() async throws {
         let store = try LibraryStore(root: directory)
         for index in 0..<20 {
             try await store.record(image: fixtureImage(changed: true, x: index), context: fixtureContext(at: 100 + Double(index)), agent: .codex, organize: true)
         }
         let job = try await store.claimNextJob()
-        XCTAssertEqual(job?.sourceIDs.count, 8)
+        XCTAssertEqual(job?.sourceIDs.count, OrganizationQueue.batchSize)
     }
 
     func testOldestCaptureSetsDeadlineAndNewCapturesDoNotResetIt() async throws {
@@ -163,27 +164,27 @@ final class OrganizationQueueTests: XCTestCase {
         XCTAssertEqual(onTime?.sourceIDs.count, 2)
     }
 
-    func testTwentyCapturesDispatchEightEightFourWithoutAnInterJobWait() async throws {
+    func testTwentyFourCapturesDispatchTenTenFourWithoutAnInterJobWait() async throws {
         let store = try LibraryStore(root: directory)
         var sources: [UUID] = []
-        for index in 0..<20 {
+        for index in 0..<24 {
             let context = fixtureContext(at: 100 + Double(index), windowID: UInt32(index % 3))
             sources.append(context.id)
             try await store.record(image: fixtureImage(changed: true, x: index), context: context, agent: .codex, organize: true)
         }
         let first = try await claim(store, at: 400)
-        XCTAssertEqual(first.sourceIDs, Array(sources.prefix(8)))
+        XCTAssertEqual(first.sourceIDs, Array(sources.prefix(OrganizationQueue.batchSize)))
         let simultaneous = try await store.claimNextJob(at: date(600), immediately: true)
         XCTAssertNil(simultaneous)
         try await store.commit(jobID: first.id, drafts: [])
         let reopened = try LibraryStore(root: directory)
-        let early = try await reopened.claimNextJob(at: date(407))
+        let early = try await reopened.claimNextJob(at: date(409))
         XCTAssertNil(early, "Fresh screenshots keep their five-minute batching window")
-        let second = try await claim(reopened, at: 408)
-        XCTAssertEqual(second.sourceIDs, Array(sources[8..<16]))
+        let second = try await claim(reopened, at: 410)
+        XCTAssertEqual(second.sourceIDs, Array(sources[OrganizationQueue.batchSize..<(OrganizationQueue.batchSize * 2)]))
         try await reopened.commit(jobID: second.id, drafts: [])
         // The next capture is due 300s after it was recorded, not 300s after the previous job started.
-        let third = try await claim(reopened, at: 416)
+        let third = try await claim(reopened, at: 420)
         XCTAssertEqual(third.sourceIDs, Array(sources.suffix(4)))
         let status = try await reopened.organizationQueue()
         XCTAssertEqual(status.pendingCount, 0)
@@ -304,7 +305,7 @@ final class OrganizationQueueTests: XCTestCase {
 
     func testManualFlushBypassesTimerOnceAndStillAdvancesAutomaticClock() async throws {
         let store = try LibraryStore(root: directory)
-        for index in 0..<10 {
+        for index in 0..<12 {
             try await store.record(image: fixtureImage(changed: true, x: index), context: fixtureContext(at: 100 + Double(index)), agent: .codex, organize: true)
         }
         try await store.setOrganizationPaused(true)
@@ -312,16 +313,16 @@ final class OrganizationQueueTests: XCTestCase {
         XCTAssertNil(paused)
         let first = try await store.claimNextJob(at: date(110), immediately: true)
         let job = try XCTUnwrap(first)
-        XCTAssertEqual(job.sourceIDs.count, 8)
+        XCTAssertEqual(job.sourceIDs.count, OrganizationQueue.batchSize)
         let doubleClick = try await store.claimNextJob(at: date(110), immediately: true)
         XCTAssertNil(doubleClick)
         try await store.commit(jobID: job.id, drafts: [])
         let status = try await store.organizationQueue()
         XCTAssertTrue(status.paused, "A one-off manual flush must not silently resume a paused queue")
         try await store.setOrganizationPaused(false)
-        let early = try await store.claimNextJob(at: date(407))
+        let early = try await store.claimNextJob(at: date(409))
         XCTAssertNil(early, "The leftover captures keep their batching window")
-        let second = try await store.claimNextJob(at: date(408))
+        let second = try await store.claimNextJob(at: date(410))
         XCTAssertEqual(second?.sourceIDs.count, 2)
     }
 
@@ -409,10 +410,10 @@ final class OrganizationQueueTests: XCTestCase {
         XCTAssertEqual(resumed.sourceIDs, [sources[0]])
         try await reopened.finishJob(id: resumed.id, state: .cancelled)
         let batch = try await claim(reopened, at: 870)
-        XCTAssertEqual(batch.sourceIDs, Array(sources.prefix(8)))
+        XCTAssertEqual(batch.sourceIDs, Array(sources.prefix(OrganizationQueue.batchSize)))
         let snapshot = try await reopened.snapshot()
         XCTAssertEqual(snapshot.captures.count, 12)
-        XCTAssertEqual(snapshot.queue.pendingCount, 4)
+        XCTAssertEqual(snapshot.queue.pendingCount, 2)
     }
 
     private func date(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }

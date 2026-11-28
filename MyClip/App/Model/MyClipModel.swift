@@ -328,13 +328,19 @@ final class MyClipModel: ObservableObject {
         captureService.onCapture = { [weak self] image, context in
             guard let self else { return }
             do {
-                let repeated = self.library.captures.first?.imageID == image.fingerprint
+                self.captureStatus = String(localized: "正在提取文字…")
+                let text = await Task.detached(priority: .userInitiated) {
+                    CaptureTextRecognizer.recognize(image.pngData, level: .accurate)
+                }.value
+                guard let text else { throw LibraryError.textRecognitionFailed }
+                let repeated = self.library.captures.first?.imageID == image.textFingerprint
                 try await self.store.record(image: image, context: context, agent: self.preferences.enabledAgent ?? .codex, organize: self.preferences.autoOrganize,
+                                            extractedText: text, storeImage: false,
                                             filterStrategies: self.preferences.captureSettings.filterStrategies)
                 await self.refreshIfNeeded()
                 self.startTextRecognition()
                 self.wakeWorker()
-                self.captureStatus = repeated ? String(localized: "已记录本次出现，相同画面共用原图") : String(localized: "已保存 \(context.appName) · \(context.date.formatted(date: .omitted, time: .standard))")
+                self.captureStatus = repeated ? String(localized: "已记录本次出现，相同画面共用文本") : String(localized: "已保存 OCR 文本 · \(context.appName) · \(context.date.formatted(date: .omitted, time: .standard))")
             } catch { self.captureStatus = String(localized: "保存失败：\(error.localizedDescription)"); self.notice = error.localizedDescription }
         }
         captureService.onStatus = { [weak self] status in
@@ -425,7 +431,7 @@ final class MyClipModel: ObservableObject {
                             continue
                         }
                         do {
-                            _ = try await store.recognizeImageText(id: image.id, level: .fast)
+                            _ = try await store.recognizeImageText(id: image.id, level: .accurate)
                             await refreshIfNeeded()
                         } catch is CancellationError { return }
                         catch { textRecognitionFailures.insert(image.id) }

@@ -23,10 +23,10 @@ MyClip is a local-first macOS app that turns screenshots of your work into searc
 ## Search and recall your work
 
 - **Memory** — searchable Markdown notes with links to their sources.
-- **Timeline** — searchable screenshot history with on-device OCR text.
+- **Timeline** — searchable capture history with on-device OCR text.
 - **Kanban** — tasks, progress, and daily, weekly, or monthly reports.
 
-Screenshots and notes are saved on your Mac. AI organization may use your Agent’s cloud service. Enable **MyClip MCP** to let your AI tools search saved memories.
+New screenshots are recognized on your Mac and discarded; only OCR text and source metadata are saved. AI organization reads that text to create Daily Markdown and may use your Agent’s cloud service. Historical screenshots saved by older versions remain available until their retention period expires. Enable **MyClip MCP** to let your AI tools search saved memories.
 
 For example, ask your Agent: “Use MyClip to find the project decision I reviewed yesterday. Include the source captures and their dates.” Results depend on what you captured and organized. MyClip does not automatically import every AI conversation.
 

@@ -35,6 +35,9 @@ public struct ClipCapture: Identifiable, Sendable, Equatable {
     /// Consecutive captures of one window within `LibraryStore.sceneGap` share a scene; the Timeline folds them.
     public var sceneID: String
     public var textURL: URL { imageURL.deletingPathExtension().appendingPathExtension("txt") }
+    public var hasImage: Bool { FileManager.default.fileExists(atPath: imageURL.path) }
+    public var hasText: Bool { FileManager.default.fileExists(atPath: textURL.path) }
+    public var hasSource: Bool { hasImage || hasText }
 
     public init(id: UUID, appName: String, bundleID: String, windowTitle: String, windowID: UInt32, reason: CaptureReason, date: Date,
                 imageID: String, imageURL: URL, width: Int, height: Int, sceneID: String? = nil) {

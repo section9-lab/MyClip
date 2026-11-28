@@ -11,7 +11,35 @@ final class PipelinePromptTests: XCTestCase {
         XCTAssertTrue(prompt.contains("不要调用看板或日历工具"))
         XCTAssertFalse(prompt.contains("{\"tasks\""), "The batch no longer returns task JSON")
         XCTAssertFalse(prompt.contains("calendar_add"))
-        XCTAssertTrue(prompt.contains("来源：截图"), "Facts still cite screenshots")
+        XCTAssertTrue(prompt.contains("来源：`ID`"), "Facts still cite their source IDs")
+    }
+
+    func testOCRTextIsEmbeddedDirectlyInDailyPrompt() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let capture = ClipCapture(id: UUID(), appName: "Safari", bundleID: "com.apple.Safari", windowTitle: "Search",
+                                  windowID: 1, reason: .enter, date: Date(timeIntervalSince1970: 1_793_000_000),
+                                  imageID: "text-only", imageURL: root.appendingPathComponent("text-only.png"), width: 2560, height: 1658)
+        let prompt = DayPrompt.daily(captures: [capture], ocrTexts: [capture.id: "第一行\n\"引用\""])
+        XCTAssertTrue(prompt.contains("content=ocr"))
+        XCTAssertTrue(prompt.contains("OCR 文本（JSON 字符串）"))
+        XCTAssertTrue(prompt.contains("第一行\\n\\\"引用\\\""))
+        XCTAssertFalse(prompt.contains("content=image"))
+        XCTAssertFalse(prompt.contains("图片附件 1"))
+    }
+
+    func testMixedBatchKeepsImageAttachmentNumbersAligned() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let textCapture = ClipCapture(id: UUID(), appName: "Notes", bundleID: "com.apple.Notes", windowTitle: "Text",
+                                      windowID: 1, reason: .enter, date: Date(timeIntervalSince1970: 1_793_000_000),
+                                      imageID: "text", imageURL: root.appendingPathComponent("text.png"), width: 100, height: 100)
+        let imageCapture = ClipCapture(id: UUID(), appName: "Safari", bundleID: "com.apple.Safari", windowTitle: "Image",
+                                       windowID: 2, reason: .enter, date: Date(timeIntervalSince1970: 1_793_000_100),
+                                       imageID: "image", imageURL: root.appendingPathComponent("image.png"), width: 100, height: 100)
+        let prompt = DayPrompt.daily(captures: [textCapture, imageCapture], ocrTexts: [textCapture.id: "text body"],
+                                     imageAttachmentNumbers: [imageCapture.id: 1])
+        XCTAssertTrue(prompt.contains("content=ocr"))
+        XCTAssertTrue(prompt.contains("content=image · 图片附件 1"))
+        XCTAssertFalse(prompt.contains("content=image · 图片附件 2"))
     }
 
     func testDigestPipelineWritesKnowledgeAndCallsBothTools() {

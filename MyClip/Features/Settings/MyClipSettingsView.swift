@@ -78,7 +78,7 @@ struct MyClipSettingsView: View {
                     .fixedSize()
                     .accessibilityLabel("过滤策略")
                     .accessibilityValue(preferences.captureSettings.filterSummary)
-                    .help("近纯色过滤会跳过内容区域至少 98% 接近同一背景色的自动截图。相似画面在同一窗口的 5 分钟内复用原图，并保留每次出现的时间。")
+                    .help("近纯色过滤会跳过内容区域至少 98% 接近同一背景色的自动截图。相似画面在同一窗口的 5 分钟内复用来源，并保留每次出现的时间；OCR 文本变化时会保留新记录。")
             }
         }
     }
@@ -157,9 +157,9 @@ struct MyClipSettingsView: View {
     private var storageSection: some View {
         @ObservedObject var preferences = model.preferences
         return SettingsSection(symbol: "internaldrive", tint: .gray, title: String(localized: "存储"),
-                               description: String(localized: "Memory 和来源信息独立保存。原图过期后记忆仍可用；等待整理的截图会继续保留。")) {
-            SettingsRow(String(localized: "原始截图保留"), subtitle: String(localized: "原图与识别文本一同到期清理")) {
-                Picker("原始截图保留", selection: $preferences.retentionDays) {
+                               description: String(localized: "Memory 和来源信息独立保存。历史原图与新 OCR 文本都会按保留期限清理；等待整理的记录会继续保留。")) {
+            SettingsRow(String(localized: "来源记录保留"), subtitle: String(localized: "新记录仅保存 OCR 文本；历史原图与文本一同到期")) {
+                Picker("来源记录保留", selection: $preferences.retentionDays) {
                     Text("7 天").tag(7); Text("30 天").tag(30); Text("90 天").tag(90); Text("一直保留").tag(0)
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
@@ -171,7 +171,7 @@ struct MyClipSettingsView: View {
 
     private var aboutSection: some View {
         SettingsSection(symbol: "paperclip", tint: .pink, title: String(localized: "关于 MyClip"),
-                        description: String(localized: "截图，成为记忆。MyClip 根据你的操作自动截图，并交给已启用的 Agent 整理成可搜索的记忆。")) {
+                        description: String(localized: "截图，成为记忆。MyClip 自动采集画面，在本机提取 OCR 文本，再交给已启用的 Agent 整理成可搜索的记忆。")) {
             SettingsRow(String(localized: "匿名使用统计"), subtitle: String(localized: "仅统计日活与版本，不上传截图、剪贴板、记忆或对话内容。")) {
                 Toggle(String(localized: "匿名使用统计"), isOn: Binding(
                     get: { usageAnalytics.isEnabled }, set: { usageAnalytics.setEnabled($0) }

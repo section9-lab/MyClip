@@ -504,7 +504,7 @@ struct BackstageView: View {
             }
         } else if model.preferences.enabledAgent == nil {
             HStack(spacing: 10) {
-                Label("选择一个 Agent 来整理截图与记忆。", systemImage: "person.crop.circle").foregroundStyle(.secondary)
+                Label("选择一个 Agent 来整理 OCR 文本与记忆。", systemImage: "person.crop.circle").foregroundStyle(.secondary)
                 Spacer(minLength: 12)
                 Button("选择 Agent…") { showingAgentConfiguration = true }.buttonStyle(.borderedProminent).controlSize(.small)
             }
@@ -800,8 +800,8 @@ struct BackstageView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("整理规则").font(.headline)
             Text("按截图时间先后整理；一批完成后立刻接下一批，失败会自动重试，不需要手动点重试。")
-            Text("最多 8 张截图。")
-            Text("回车、鼠标和手动截图都将原图交给 Agent；OCR 文字只用于本机搜索和原文查看。")
+            Text("最多 10 条来源记录。")
+            Text("新截图在本机提取 OCR 文本，原图不保存；Agent 直接读取文本生成 Daily。历史截图仍按原图整理。")
             Text(dreamHelp)
         }
         .font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -973,7 +973,7 @@ private struct OrganizationFlowView: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("整理流程").font(.headline)
-                    Text("两条管道：先把截图记进当天的 Daily，再每小时整理成长期记忆").font(.caption).foregroundStyle(.secondary)
+                    Text("两条管道：先把 OCR 文本记进当天的 Daily，再每小时整理成长期记忆").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
                 if let latestFlowDate {
@@ -988,7 +988,7 @@ private struct OrganizationFlowView: View {
 
             BackstageCard {
                 pipelineHeader(String(localized: "实时记录"),
-                               String(localized: "截图进来就写，每批最多 8 张"),
+                               String(localized: "OCR 文本进来就写，每批最多 10 条"),
                                trailing: String(localized: "只写 Daily"))
                 Divider()
                 HStack(spacing: 0) {
@@ -1000,7 +1000,7 @@ private struct OrganizationFlowView: View {
                         }
                     }
                     stepDivider
-                    step(String(localized: "待整理队列"), detail: String(localized: "\(model.library.queue.pendingCount.formatted()) 张等待"),
+                    step(String(localized: "待整理队列"), detail: String(localized: "\(model.library.queue.pendingCount.formatted()) 条等待"),
                          tint: model.library.queue.pendingCount > 0 ? .accentColor : .gray) {
                         Image(systemName: "square.stack.3d.up")
                     }
@@ -1362,7 +1362,7 @@ struct AgentModelPickerView: View {
                 }.controlSize(.small)
             }
             if state.modelSelection.current?.supportsImages == false {
-                Text("当前模型不支持图片，请选择支持图片的模型后整理截图。")
+                Text("当前模型不支持图片；新的 OCR 文本仍可整理，历史截图需使用支持图片的模型。")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             TextField("搜索模型名称或 ID", text: $search).textFieldStyle(.roundedBorder)
@@ -1394,9 +1394,9 @@ struct AgentModelPickerView: View {
                             }
                         }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
-                    .disabled(busy || option.supportsImages == false)
+                    .disabled(busy)
                     .accessibilityAddTraits(selectedID == option.id ? .isSelected : [])
-                    .help(option.supportsImages == false ? String(localized: "此模型不支持图片，无法整理截图。") : option.id)
+                    .help(option.id)
                 }
                 if state.modelsLoaded && state.modelSelection.options.isEmpty {
                     Text("Agent 未提供可选模型，请先在 Agent 中设置或更新其连接组件。")
@@ -1409,7 +1409,7 @@ struct AgentModelPickerView: View {
             }.buttonStyle(.borderless)
             Text(state.busy && !model.configuringAgentModels.contains(agent)
                  ? String(localized: "请等待当前整理结束后再切换模型。")
-                 : String(localized: "图片能力未知的模型需以实际调用结果为准；不会自动切换到其他模型。"))
+                 : String(localized: "OCR 文本整理不依赖图片能力；历史截图仍需支持图片的模型。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack { Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
         }

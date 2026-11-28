@@ -5,19 +5,19 @@ extension MyClipModel {
     func seedPreview() async throws {
         guard try await store.snapshot().captures.isEmpty else { return }
         let size = CGSize(width: 1200, height: 760)
+        let title = String(localized: "MyClip · OCR 文本预览") as NSString
+        let content = String(localized: "用截图留住上下文\n\n应用中的焦点窗口 → 本机 OCR → 文本来源 → Memory\n\n新截图只保存 OCR 文本；此画面为界面验证生成，不来自真实应用。") as NSString
         let image = NSImage(size: size, flipped: false) { rect in
             NSColor.windowBackgroundColor.setFill(); rect.fill()
-            let title = String(localized: "MyClip · 截图预览") as NSString
             title.draw(at: NSPoint(x: 80, y: 630), withAttributes: [.font: NSFont.systemFont(ofSize: 34, weight: .semibold), .foregroundColor: NSColor.labelColor])
-            let content = String(localized: "用截图留住上下文\n\n应用中的焦点窗口 → 本地资料库 → Memory\n\n此画面为界面验证生成，不来自真实应用。") as NSString
             content.draw(at: NSPoint(x: 80, y: 330), withAttributes: [.font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.secondaryLabelColor])
             return true
         }
         var rect = CGRect(origin: .zero, size: size)
         guard let cgImage = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return }
         let captured = try CapturedImage(image: cgImage)
-        let context = CaptureContext(appName: String(localized: "预览示例"), bundleID: "myclip.preview", windowTitle: String(localized: "聚焦窗口的截图整理"), windowID: 1, reason: .pointerIdle)
-        try await store.record(image: captured, context: context, agent: .codex, organize: true)
+        let context = CaptureContext(appName: String(localized: "预览示例"), bundleID: "myclip.preview", windowTitle: String(localized: "聚焦窗口的 OCR 文本整理"), windowID: 1, reason: .pointerIdle)
+        try await store.record(image: captured, context: context, agent: .codex, organize: true, extractedText: content as String, storeImage: false)
         guard let job = try await store.claimNextJob(immediately: true) else { return }
         let calendar = Calendar.current
         let eventDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
@@ -26,11 +26,11 @@ extension MyClipModel {
         let formatter = ISO8601DateFormatter()
         let annotation = "<!-- myclip-event {\"start\":\"\(formatter.string(from: eventStart))\",\"end\":\"\(formatter.string(from: eventEnd))\",\"precision\":\"range\",\"evidence\":\"明天上午10点\"} -->"
         try await store.commit(jobID: job.id, drafts: [
-            KnowledgeDraft(kind: .memory, title: String(localized: "让工作中的上下文，成为可以找回的知识"), body: String(localized: "MyClip 将应用窗口中的信息，整理为有来源的本地知识。\n\n## 从一张截图开始\n\n鼠标移动后五秒内点击或双击；向下滚动后静止五秒；或按下回车，记录当前应用的焦点窗口。重复画面共享一份图片，每次出现的时间仍被保留。\n\n## 从记录到理解\n\nCodex 或 Claude 通过 ACP 读取截图，整理 Memory。点击下方来源，可以回到知识产生的那一刻。\n\n这是用于验证界面的示例内容。"), sourceIDs: [context.id]),
+            KnowledgeDraft(kind: .memory, title: String(localized: "让工作中的上下文，成为可以找回的知识"), body: String(localized: "MyClip 将应用窗口中的信息，整理为有来源的本地知识。\n\n## 从一次采集开始\n\n鼠标移动后五秒内点击或双击；向下滚动后静止五秒；或按下回车，记录当前应用的焦点窗口。画面在本机完成 OCR 后丢弃，只保存文本和来源信息。\n\n## 从记录到理解\n\nCodex 或 Claude 通过 ACP 读取 OCR 文本，整理 Memory。点击下方来源，可以回到知识产生的那一刻。\n\n这是用于验证界面的示例内容。"), sourceIDs: [context.id]),
             KnowledgeDraft(kind: .memory, title: String(localized: "截图只来自当前焦点窗口"), body: String(localized: "MyClip 记录前台应用的焦点窗口。无法确认焦点时跳过该帧，不截取整个桌面。"), sourceIDs: [context.id]),
-            KnowledgeDraft(kind: .memory, title: String(localized: "重复画面，保留每一次出现"), body: String(localized: "相同像素的截图共用一个图片文件，时间、应用和来源记录仍分别保存。"), sourceIDs: [context.id]),
+            KnowledgeDraft(kind: .memory, title: String(localized: "重复画面，保留每一次出现"), body: String(localized: "相同 OCR 文本共用一份文本来源，时间、应用和来源记录仍分别保存；文本变化时保留新记录。"), sourceIDs: [context.id]),
             KnowledgeDraft(kind: .memory, title: String(localized: "客户电话确认导出字段"),
-                           body: annotation + "\n- 客户电话确认导出字段。明天上午10点。来源：截图 `\(context.id.uuidString)`",
+                           body: annotation + "\n- 客户电话确认导出字段。明天上午10点。来源：OCR 文本 `\(context.id.uuidString)`",
                            sourceIDs: [context.id])
         ])
         try await store.ingestTaskSuggestions([
@@ -98,11 +98,11 @@ extension MyClipModel {
             currentJob = try await store.claimNextJob(immediately: true)
             agents[.codex]?.phase = value == "permission" ? .permission : .working
             if value == "failed", let job = currentJob {
-                try await store.finishJob(id: job.id, state: .failed, error: String(localized: "示例：连接中断，来源截图已保留。"))
+                try await store.finishJob(id: job.id, state: .failed, error: String(localized: "示例：连接中断，来源文本已保留。"))
                 try await store.setOrganizationPaused(true, reason: String(localized: "示例：连接中断"))
                 currentJob = nil
                 agents[.codex]?.phase = .failed
-                agents[.codex]?.detail = String(localized: "示例：连接中断，来源截图已保留。")
+                agents[.codex]?.detail = String(localized: "示例：连接中断，来源文本已保留。")
             }
         case "done":
             agents[.codex]?.lastCompleted = .now

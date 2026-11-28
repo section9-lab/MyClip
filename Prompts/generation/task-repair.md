@@ -9,7 +9,7 @@
 {{responseContract}}
 {{context}}
 {{memoryCatalog}}
-【本批资料】附件顺序与下列记录一致；截图过期时以可读取的 Memory 核对：
+【本批资料】附件顺序与下列图片记录一致；文本记录已直接附在下方；截图过期时以可读取的 Memory 核对：
 {{sources}}
 【上次失败原因】
 {{error}}

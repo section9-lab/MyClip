@@ -17,34 +17,55 @@ extension LibraryStore {
     }
 
     public func record(image: CapturedImage, context: CaptureContext, agent: ClipAgent, organize: Bool, extractedText: String? = nil,
-                       filterStrategies: Set<CaptureFilterStrategy> = CaptureFilterStrategy.defaults) throws {
+                       storeImage: Bool = true, filterStrategies: Set<CaptureFilterStrategy> = CaptureFilterStrategy.defaults) throws {
         defer { imageStorageCache = nil }
+        let sourceFingerprint = storeImage ? image.fingerprint : image.textFingerprint
         let decision = try database.transaction { () -> RecordingDecision in
-            var decision = try recordingDecision(for: image, context: context, filterStrategies: filterStrategies)
+            var decision = try recordingDecision(for: image, context: context, sourceFingerprint: sourceFingerprint, filterStrategies: filterStrategies)
+            if !storeImage, decision.reusedImage, !decision.imageID.hasPrefix("text-") {
+                decision.imageID = sourceFingerprint
+                decision.reusedImage = false
+                decision.verdict = nil
+            }
+            // Text-only sources may only fold a near-duplicate when its OCR is unchanged.
+            if !storeImage, decision.reusedImage, decision.verdict == .sameScene {
+                let previousText = try database.run("SELECT body FROM image_text WHERE image_id=?", [decision.imageID]).first?["body"]
+                let keepsSameText = extractedText.map { previousText == $0 } ?? false
+                if !keepsSameText {
+                    decision.imageID = sourceFingerprint
+                    decision.reusedImage = false
+                    decision.verdict = nil
+                }
+            }
             if decision.reusedImage {
                 let reusedURL = root.appendingPathComponent("Images/\(decision.imageID).png")
-                if !FileManager.default.fileExists(atPath: reusedURL.path) {
+                if storeImage, !FileManager.default.fileExists(atPath: reusedURL.path) {
                     if decision.imageID == image.fingerprint {
                         try image.pngData.write(to: reusedURL, options: .atomic)
                     } else {
-                        decision.imageID = image.fingerprint
+                        decision.imageID = sourceFingerprint
                         decision.reusedImage = false
                         decision.verdict = nil
                     }
+                } else if !storeImage, !FileManager.default.fileExists(atPath: reusedURL.deletingPathExtension().appendingPathExtension("txt").path) {
+                    // A text-only capture cannot repair or reuse a source whose text is gone.
+                    decision.imageID = sourceFingerprint
+                    decision.reusedImage = false
+                    decision.verdict = nil
                 }
             }
             if !decision.reusedImage {
                 try database.run("INSERT INTO images(id,width,height,block_hash) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET available=1,block_hash=coalesce(images.block_hash,excluded.block_hash)",
-                                 [image.fingerprint, String(image.width), String(image.height), image.blockHash?.hex])
+                                 [decision.imageID, String(image.width), String(image.height), image.blockHash?.hex])
             }
             try database.run("INSERT INTO captures(id,image_id,app_name,bundle_id,window_title,window_id,reason,captured_at,scene_id) VALUES(?,?,?,?,?,?,?,?,?)", [
                 context.id.uuidString, decision.imageID, context.appName, context.bundleID,
                 context.windowTitle, String(context.windowID), context.reason.rawValue, String(context.date.timeIntervalSince1970), decision.sceneID
             ])
             if let extractedText, !decision.reusedImage {
-                try database.run("INSERT INTO image_text VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET body=excluded.body", [image.fingerprint, extractedText])
-                try database.run("DELETE FROM capture_search WHERE image_id=?", [image.fingerprint])
-                try database.run("INSERT INTO capture_search VALUES(?,?,?)", [image.fingerprint, extractedText, Self.tokens(extractedText)])
+                try database.run("INSERT INTO image_text VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET body=excluded.body", [decision.imageID, extractedText])
+                try database.run("DELETE FROM capture_search WHERE image_id=?", [decision.imageID])
+                try database.run("INSERT INTO capture_search VALUES(?,?,?)", [decision.imageID, extractedText, Self.tokens(extractedText)])
             }
             // Another look at a picture the Agent already has (or will get) is not organized twice.
             if try organize && !(decision.reusedImage && hasOrganizedDuplicate(imageID: decision.imageID, context: context, agent: agent)) {
@@ -54,7 +75,7 @@ extension LibraryStore {
         }
         let imageURL = root.appendingPathComponent("Images/\(decision.imageID).png")
         if decision.reusedImage { return }
-        if !FileManager.default.fileExists(atPath: imageURL.path) {
+        if storeImage, !FileManager.default.fileExists(atPath: imageURL.path) {
             try image.pngData.write(to: imageURL, options: .atomic)
         }
         if let extractedText {
@@ -63,8 +84,10 @@ extension LibraryStore {
     }
 
     /// Compares against the newest capture of the same window. Manual screenshots always keep their own image.
-    func recordingDecision(for image: CapturedImage, context: CaptureContext, filterStrategies: Set<CaptureFilterStrategy> = CaptureFilterStrategy.defaults) throws -> RecordingDecision {
-        var decision = RecordingDecision(sceneID: UUID().uuidString, imageID: image.fingerprint, reusedImage: false, verdict: nil)
+    func recordingDecision(for image: CapturedImage, context: CaptureContext, sourceFingerprint: String? = nil,
+                            filterStrategies: Set<CaptureFilterStrategy> = CaptureFilterStrategy.defaults) throws -> RecordingDecision {
+        let fingerprint = sourceFingerprint ?? image.fingerprint
+        var decision = RecordingDecision(sceneID: UUID().uuidString, imageID: fingerprint, reusedImage: false, verdict: nil)
         guard let previous = try database.run("""
             SELECT c.image_id,c.captured_at,c.scene_id,i.block_hash FROM captures c JOIN images i ON i.id=c.image_id
             WHERE c.bundle_id=? AND c.window_id=? ORDER BY c.captured_at DESC, c.rowid DESC LIMIT 1
@@ -79,7 +102,7 @@ extension LibraryStore {
             if frames < Self.sceneFrameLimit, context.date.timeIntervalSince1970 - started < Self.sceneDuration { decision.sceneID = scene }
         }
         guard filterStrategies.contains(.similarImages), context.reason != .manual, let previousImage = previous["image_id"] else { return decision }
-        if previousImage == image.fingerprint {
+        if previousImage == fingerprint {
             decision.verdict = .identical
         } else if let current = image.blockHash, let stored = previous["block_hash"].flatMap(BlockHash.init(hex:)) {
             decision.verdict = stored.compare(to: current).verdict

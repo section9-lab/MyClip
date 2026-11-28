@@ -1,6 +1,6 @@
 # How to search your screen history on Mac
 
-Open **Timeline** in MyClip and type a word you remember from the screen into the search field. You can search the application name, window title, or text recognized inside a screenshot. If you remember when or where you saw it, narrow the results by date or app, then open a capture to check the original image.
+Open **Timeline** in MyClip and type a word you remember from the screen into the search field. You can search the application name, window title, or recognized text. If you remember when or where you saw it, narrow the results by date or app, then open a capture to read its OCR text. Historical captures from older versions may still include the original image.
 
 This guide covers searching screenshots already saved by MyClip. The separate **Memory** view contains Markdown notes organized from those captures.
 
@@ -10,7 +10,7 @@ If you are new to MyClip, [download the Mac app](https://github.com/section9-lab
 
 In **Settings → Screenshot** (Chinese interface: **设置 → 截图**), check the capture scope and mouse and keyboard triggers. MyClip captures the focused window by default; you can instead choose the display containing that window. Captures follow the enabled activity triggers rather than recording a continuous video.
 
-Keep MyClip open while you work in other apps, then check **Timeline** for saved screenshots. It cannot recover a screen from before capture started, an excluded app, or a moment when no capture was triggered.
+Keep MyClip open while you work in other apps, then check **Timeline** for saved text records. New screenshots are recognized in memory and discarded; MyClip saves only the OCR text and source metadata. It cannot recover a screen from before capture started, an excluded app, or a moment when no capture was triggered.
 
 ## 2. Search for a word from the screen
 
@@ -41,13 +41,13 @@ The filters work together with your search text. For example, search for **check
 
 Timeline shows recent matches first. When there are many results, narrowing the date range makes older captures easier to find. Use the reset control to clear the filters; clear the search field separately to browse all available captures.
 
-## 4. Open a result and check the screenshot
+## 4. Open a result and check the OCR text
 
-Click a screenshot card to open its detail view. Check the app name, window title, and capture time before relying on what you find.
+Click a capture card to open its detail view. Check the app name, window title, and capture time before relying on what you find. New text-only records open directly on the OCR document; historical image records also provide a screenshot tab.
 
 Related captures may be grouped into one card. If the detail view contains several frames, use the frame strip or previous and next controls to inspect the other captures.
 
-Select **OCR** beside the screenshot tab to read the extracted text. You can select the text or use **Copy raw text** (**复制原文**). OCR can miss small, blurred, or stylized text, so check the image when the wording matters.
+You can select the OCR text or use **Copy raw text** (**复制原文**). OCR can miss small, blurred, or stylized text. For new records the original image is no longer available to check.
 
 If the capture has linked memories, the detail view also lets you open those notes in **Memory**.
 
@@ -56,7 +56,7 @@ If the capture has linked memories, the detail view also lets you open those not
 - **No screenshots in Timeline:** check capture permissions, the enabled triggers, and excluded apps in Settings. MyClip skips its own windows, the lock screen, and excluded apps.
 - **Screenshots exist, but a word does not match:** try a shorter distinctive word, the window title, or the app name. Open a likely capture and inspect its OCR text to see what was recognized.
 - **A date or app filter is active:** reset the filters and retry. A search term remains active until you clear it.
-- **The screen is old:** check **Settings → Storage → Keep Original Screenshots** (**存储 → 原始截图保留**). Original images and OCR text are cleaned up together when they expire; screenshots waiting for organization are retained. Organized memories are stored separately and may still contain the context you need.
+- **The screen is old:** check **Settings → Storage → Source Retention** (**存储 → 来源记录保留**). OCR text and any historical original images are cleaned up together when they expire; records waiting for organization are retained. Organized memories are stored separately and may still contain the context you need.
 - **You want an unsaved screen or an older video:** MyClip searches its capture library. It cannot reconstruct missing captures or replay the intervals between them.
 
 ## Ask Codex or Claude about saved work
@@ -69,8 +69,8 @@ For example:
 
 MCP searches saved memories rather than performing a Timeline OCR search. Its two tools, `memory_search` and `memory_get`, are read-only. A query does not capture a new screen or start organization of queued screenshots.
 
-## Where the screenshots and text are stored
+## Where the text and notes are stored
 
-Screenshots, OCR text, and Markdown notes are saved in your local MyClip library. OCR runs on your Mac. AI organization may send captures to your selected Agent's cloud service; connected MCP clients receive retrieved notes and may receive short profile and current-focus summaries when they connect.
+OCR text, source metadata, and Markdown notes are saved in your local MyClip library. OCR runs on your Mac, and new screenshot files are discarded after recognition. AI organization reads the OCR text to create Daily Markdown and may use your selected Agent's cloud service; connected MCP clients receive retrieved notes and may receive short profile and current-focus summaries when they connect.
 
 Review capture scope, excluded apps, and retention in Settings before leaving MyClip running. Quit the app to stop capture. See [storage and privacy](https://myclip.vibevibe.cc/#privacy) for the product overview, or [watch the demo](https://myclip.vibevibe.cc/demo/) to see the app's main views.

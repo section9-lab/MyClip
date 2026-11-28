@@ -5,14 +5,32 @@ import MyClipCore
 struct CaptureThumbnail: View {
     let capture: ClipCapture
     @State private var image: NSImage?
+    @State private var text: String?
     var body: some View {
         ZStack {
             Color(nsColor: .underPageBackgroundColor)
-            if let image { Image(nsImage: image).resizable().scaledToFit() }
-            else { Label(String(localized: "图片已过期"), systemImage: "photo").font(.caption).foregroundStyle(.secondary) }
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit()
+            } else if let text, !text.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(String(localized: "OCR 文本"), systemImage: "doc.text").font(.caption.weight(.semibold))
+                    Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(6).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                Label(capture.hasText ? String(localized: "未识别到文字") : String(localized: "图片已过期"),
+                      systemImage: capture.hasText ? "doc.text" : "photo").font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .task(id: capture.imageID) { image = NSImage(contentsOf: capture.imageURL) }
-        .accessibilityLabel("\(capture.appName) 的窗口截图")
+        .task(id: capture.imageID) {
+            image = nil
+            text = nil
+            image = NSImage(contentsOf: capture.imageURL)
+            if image == nil, let contents = try? String(contentsOf: capture.textURL, encoding: .utf8) {
+                text = String(contents.prefix(600))
+            }
+        }
+        .accessibilityLabel(capture.hasImage ? "\(capture.appName) 的窗口截图" : "\(capture.appName) 的 OCR 文本")
     }
 }
 

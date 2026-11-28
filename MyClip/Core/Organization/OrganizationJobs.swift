@@ -67,7 +67,7 @@ extension LibraryStore {
     public func enqueue(sourceIDs: [UUID], agent: ClipAgent) throws -> UUID {
         guard !sourceIDs.isEmpty, sourceIDs.count <= OrganizationQueue.batchSize else { throw LibraryError.missingSource }
         let inputs = try captures(ids: sourceIDs)
-        guard inputs.allSatisfy({ FileManager.default.fileExists(atPath: $0.imageURL.path) }) else { throw LibraryError.missingSource }
+        guard inputs.allSatisfy(\.hasSource) else { throw LibraryError.missingSource }
         return try database.transaction {
             let id = try insertJob(sourceIDs: sourceIDs, agent: agent, date: Date())
             for source in sourceIDs {
@@ -121,7 +121,7 @@ extension LibraryStore {
     public func retryJob(id: UUID) throws {
         guard let row = try database.run("SELECT * FROM jobs WHERE id=? AND state IN ('failed','cancelled')", [id.uuidString]).first else { return }
         let inputs = try captures(ids: job(row).sourceIDs)
-        guard inputs.allSatisfy({ FileManager.default.fileExists(atPath: $0.imageURL.path) }) else { throw LibraryError.missingSource }
+        guard inputs.allSatisfy(\.hasSource) else { throw LibraryError.missingSource }
         try database.transaction {
             try database.run("UPDATE jobs SET state='queued',error=NULL,attempts=0,retry_at=NULL WHERE id=?", [id.uuidString])
             try setOrganizationPaused(false)

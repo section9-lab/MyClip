@@ -27,13 +27,19 @@ public enum TaskPrompt {
         ])
     }
 
-    public static func repairPrompt(stage: TaskIngestion, captures: [ClipCapture], memories: [KnowledgeEntry], tasks: [WorkTask]) -> String {
-        let sources = captures.map {
-            PromptLibrary.render("generation/sources#repair", [
-                "sourceID": $0.id.uuidString,
-                "app": $0.appName,
-                "date": $0.date.ISO8601Format()
-            ])
+    public static func repairPrompt(stage: TaskIngestion, captures: [ClipCapture], memories: [KnowledgeEntry], tasks: [WorkTask],
+                                    ocrTexts: [UUID: String] = [:]) -> String {
+        let sources = captures.map { capture in
+            var metadata = [
+                "sourceID": capture.id.uuidString,
+                "app": capture.appName,
+                "date": capture.date.ISO8601Format()
+            ]
+            if let text = ocrTexts[capture.id] {
+                metadata["quoted"] = String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self)
+                return PromptLibrary.render("generation/sources#repair-text", metadata)
+            }
+            return PromptLibrary.render("generation/sources#repair", metadata)
         }.joined(separator: "\n")
         return PromptLibrary.render("generation/task-repair", [
             "responseContract": responseContract,

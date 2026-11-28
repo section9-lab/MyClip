@@ -191,8 +191,10 @@ export function HomePage() {
         <HomeSection id="privacy" title="Storage and privacy">
           <div className="space-y-4 text-muted-foreground">
             <p>
-              Screenshots and notes are saved on your Mac. OCR runs on-device.
-              AI organization may send captures to the Agent service you choose.
+              New screenshots are recognized on your Mac and discarded; only OCR
+              text and source metadata are saved. AI organization reads that
+              text to create Daily Markdown and may use the Agent service you
+              choose. Historical screenshots remain until they expire.
             </p>
             <p>
               You can exclude apps and change the capture scope in Settings.
@@ -224,7 +226,7 @@ export function HomePage() {
             </li>
             <li>
               Keep MyClip open to capture new work. Search organized notes in
-              Memory and revisit screenshots in Timeline.
+              Memory and revisit OCR text records in Timeline.
             </li>
           </ol>
           <p className="mt-5 text-muted-foreground">

@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 public struct CapturedImage: Sendable {
     public let pngData: Data
     public let fingerprint: String
+    /// Text-only sources use a separate ID namespace so identical pixels in an older image capture can never reattach an image.
+    public var textFingerprint: String { "text-\(fingerprint)" }
     public let width: Int
     public let height: Int
     /// Perceptual fingerprint for near-duplicate detection; nil below `BlockHash.minimumSide` where blocks are meaningless.

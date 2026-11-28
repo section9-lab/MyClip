@@ -83,7 +83,7 @@ struct CaptureLibraryView: View {
                                     HStack {
                                         Text(capture.date, format: .dateTime.month().day()).font(.caption2).foregroundStyle(.tertiary)
                                         if scene.frames.count > 1 {
-                                            Text("· \(scene.imageCount) 张不同画面").font(.caption2).foregroundStyle(.tertiary)
+                                            Text("· \(scene.imageCount) 条不同来源").font(.caption2).foregroundStyle(.tertiary)
                                         }
                                         Spacer()
                                         Label(capture.reason.label, systemImage: capture.reason.systemImage)
@@ -107,7 +107,7 @@ struct CaptureLibraryView: View {
             if folding, scenes.count < captures.count {
                 Text("\(scenes.count) 个画面 · \(captures.count) 次出现")
             } else {
-                Text(model.search.isEmpty && !model.captureFilter.isActive ? String(localized: "\(model.library.imageCount) 张独立图片") : String(localized: "\(model.results.captureCount) 条结果"))
+                Text(model.search.isEmpty && !model.captureFilter.isActive ? String(localized: "\(model.library.imageCount) 条独立来源") : String(localized: "\(model.results.captureCount) 条结果"))
             }
             if model.results.captureCount > captures.count { Text("显示最近 \(captures.count) 条记录") }
         }.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
@@ -219,14 +219,16 @@ struct CaptureDetailView: View {
                     }
                 }
             }
-            Picker("截图附件", selection: $previewMode) {
-                Text("截图").tag(PreviewMode.image)
-                Text("OCR").tag(PreviewMode.raw)
-            }.pickerStyle(.segmented).frame(width: 220)
-            if previewMode != .image {
-                textDocument
-            } else {
+            if capture.hasImage {
+                Picker("截图附件", selection: $previewMode) {
+                    Text("截图").tag(PreviewMode.image)
+                    Text("OCR").tag(PreviewMode.raw)
+                }.pickerStyle(.segmented).frame(width: 220)
+            }
+            if capture.hasImage, previewMode == .image {
                 CaptureThumbnail(capture: capture).frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                textDocument
             }
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
@@ -237,10 +239,11 @@ struct CaptureDetailView: View {
                     }.foregroundStyle(.secondary)
                 }.font(.caption)
                 Spacer()
-                Button(String(localized: "显示原图"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([capture.imageURL]) }
-                    .disabled(!FileManager.default.fileExists(atPath: capture.imageURL.path))
-                Button("按图片重新整理") { model.enqueue(capture); dismiss() }
-                    .disabled(!model.canStartOrganization || !FileManager.default.fileExists(atPath: capture.imageURL.path))
+                if capture.hasImage {
+                    Button(String(localized: "显示原图"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([capture.imageURL]) }
+                }
+                Button(capture.hasImage ? String(localized: "按图片重新整理") : String(localized: "按文本重新整理")) { model.enqueue(capture); dismiss() }
+                    .disabled(!model.canStartOrganization || !capture.hasSource)
                     .help(model.preferences.enabledAgent.map { String(localized: "使用已启用的 \($0.name) 整理") } ?? String(localized: "请先连接并启用 Agent"))
             }
         }.padding(24).frame(minWidth: 640, idealWidth: 840, maxWidth: 1000, minHeight: 500, idealHeight: 680, maxHeight: 800)
@@ -300,9 +303,10 @@ struct CaptureDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                LibraryUnavailableView(String(localized: "未识别到文字"), systemImage: "doc.text", description: Text("原始 OCR 未识别到文字；请核对原图。"))
+                LibraryUnavailableView(String(localized: "未识别到文字"), systemImage: "doc.text",
+                                       description: Text(capture.hasImage ? String(localized: "原始 OCR 未识别到文字；请核对原图。") : String(localized: "本次未识别到文字，原始截图未保留。")))
             }
-            Text(String(localized: "文字在本机提取，与原图一同保存和到期清理。"))
+            Text(capture.hasImage ? String(localized: "文字在本机提取，与原图一同保存和到期清理。") : String(localized: "文字在本机提取并保存；原始截图不保留。"))
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))

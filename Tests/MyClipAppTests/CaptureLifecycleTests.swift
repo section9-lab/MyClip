@@ -135,6 +135,12 @@ struct CaptureLifecycleTests {
             canvas.setFillColor(CGColor(gray: 0.15, alpha: 1))
             for y in stride(from: 40, to: 280, by: 20) { canvas.fill(CGRect(x: 20, y: y, width: 200, height: 8)) }
             if cursor { canvas.fill(CGRect(x: 240, y: 150, width: 2, height: 12)) }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+            ("MyClip OCR" as NSString).draw(at: NSPoint(x: 20, y: 290), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black
+            ])
+            NSGraphicsContext.restoreGraphicsState()
             return try CapturedImage(image: canvas.makeImage()!)
         }
         let original = try frame(cursor: false), withCursor = try frame(cursor: true)
@@ -153,6 +159,12 @@ struct CaptureLifecycleTests {
             check(snapshot.captureCount == 3, "Filtering preserves every capture occurrence")
             check(snapshot.imageCount == images, "The capture callback applies image filtering selection \(strategies)")
             check(snapshot.queue.pendingCount == pending, "The capture callback applies duplicate queue filtering selection \(strategies)")
+            let imageDirectory = root.appendingPathComponent("filtering-\(strategies.joined())/Images")
+            let savedPNGs = (try? FileManager.default.contentsOfDirectory(at: imageDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []
+            check(savedPNGs.isEmpty, "New captures persist OCR text without writing screenshot files")
+            let savedTexts = (try? FileManager.default.contentsOfDirectory(at: imageDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "txt" } ?? []
+            let recognized = savedTexts.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+            check(recognized.contains("MyClip"), "The capture callback performs OCR before saving the text-only source")
             if strategies == ["similarImages"] {
                 filtering.preferences.captureSettings.filterStrategies = []
                 filtering.applyCaptureSettings()

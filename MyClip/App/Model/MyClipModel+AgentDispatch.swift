@@ -2,6 +2,29 @@ import AppKit
 import MyClipCore
 
 extension MyClipModel {
+    private struct CapturePromptInputs: Sendable {
+        let images: [Data]
+        let ocrTexts: [UUID: String]
+        let imageAttachmentNumbers: [UUID: Int]
+    }
+
+    private func capturePromptInputs(_ captures: [ClipCapture]) async throws -> CapturePromptInputs {
+        try await Task.detached(priority: .utility) { () -> CapturePromptInputs in
+            var images: [Data] = []
+            var texts: [UUID: String] = [:]
+            var attachmentNumbers: [UUID: Int] = [:]
+            for capture in captures {
+                if capture.hasImage {
+                    images.append(try Data(contentsOf: capture.imageURL))
+                    attachmentNumbers[capture.id] = images.count
+                } else {
+                    texts[capture.id] = try String(contentsOf: capture.textURL, encoding: .utf8)
+                }
+            }
+            return CapturePromptInputs(images: images, ocrTexts: texts, imageAttachmentNumbers: attachmentNumbers)
+        }.value
+    }
+
     func isInstalled(_ agent: ClipAgent) -> Bool {
         runtime.command(for: agent, customPath: preferences.path(for: agent)) != nil
     }
@@ -334,7 +357,7 @@ extension MyClipModel {
         case .installing: return String(localized: "正在安装 \(enabled.name) 连接组件 · \(count) 条等待")
         default: break
         }
-        guard count > 0 else { return String(localized: "等待新的截图") }
+        guard count > 0 else { return String(localized: "等待新的采集") }
         if discoveringTasks { return String(localized: "\(count) 条等待 · 正在识别任务") }
         if let next = library.queue.nextAgent, next != enabled { return String(localized: "\(count) 条等待 · 请启用 \(next.name) 继续原任务") }
         if let agent, library.queue.nextAgent != agent { return String(localized: "\(count) 条等待 · 前方还有其他 Agent 的截图") }
@@ -375,7 +398,6 @@ extension MyClipModel {
             let (client, handshake) = try await sessionCoordinator.open(agent, command: command)
             try Task.checkCancellation()
             agents[agent]?.authMethods = handshake.authMethods
-            guard handshake.supportsImages else { throw ACPError.unsupportedImages }
             _ = try await session(for: agent, using: client, applyingSavedModel: applyingSavedModel)
             try Task.checkCancellation()
             agentRetryAt[agent] = nil
@@ -458,9 +480,6 @@ extension MyClipModel {
             let client = try await connectedClient(agent, applyingSavedModel: false)
             guard let session = state(agent).sessionID else { throw ACPError.disconnected("") }
             if let modelID {
-                guard state(agent).modelSelection.options.first(where: { $0.id == modelID })?.supportsImages != false else {
-                    throw LibraryError.invalidResult(String(localized: "此模型不支持图片，无法整理截图。请选择支持图片的模型。"))
-                }
                 agents[agent]?.phase = .connecting
                 try await client.setModel(sessionID: session, modelID: modelID)
                 await refreshModels(agent, client: client, session: session)
@@ -631,16 +650,19 @@ extension MyClipModel {
                     agents[job.agent]?.detail = String(localized: "正在整理 \(job.sourceIDs.count) 条记录")
                     activityText = String(localized: "正在读取 \(job.sourceIDs.count) 条记录…")
                     let captures = try await store.organizationCaptures(jobID: job.id)
-                    let data = try await Task.detached(priority: .utility) {
-                        try captures.map { try Data(contentsOf: $0.imageURL) }
-                    }.value
+                    let inputs = try await capturePromptInputs(captures)
                     activityText = String(localized: "正在准备 \(job.agent.name) 会话…")
                     let handoff = try await store.organizationHandoff()
-                    activityText = String(localized: "已提交 \(data.count) 张图片，等待 \(job.agent.name) 回复…")
+                    if inputs.images.isEmpty {
+                        activityText = String(localized: "已提交 \(inputs.ocrTexts.count) 份 OCR 文本，等待 \(job.agent.name) 回复…")
+                    } else {
+                        activityText = String(localized: "已提交 \(inputs.images.count) 张图片和 \(inputs.ocrTexts.count) 份 OCR 文本，等待 \(job.agent.name) 回复…")
+                    }
                     // The real-time pipeline only records the day into Daily; the hourly digest turns it into knowledge.
                     let result = try await trackedPrompt(client, agent: job.agent, session: session,
-                        text: DayPrompt.daily(captures: captures, handoff: handoff, previousAttempt: job.attempts > 1 ? job.error : nil),
-                        images: data, jobID: job.id)
+                        text: DayPrompt.daily(captures: captures, handoff: handoff, previousAttempt: job.attempts > 1 ? job.error : nil,
+                                              ocrTexts: inputs.ocrTexts, imageAttachmentNumbers: inputs.imageAttachmentNumbers),
+                        images: inputs.images, jobID: job.id)
                     if cancelledJobs.contains(job.id) || interruptedJobs.contains(job.id) || result.stopReason == "cancelled" { throw CancellationError() }
                     guard result.stopReason == "end_turn" else { throw LibraryError.agentStopped }
                     activityText = String(localized: "正在同步 Memory 文件…")
@@ -707,12 +729,13 @@ extension MyClipModel {
                     agents[agent]?.phase = .working
                     agents[agent]?.detail = String(localized: "正在补处理任务线索")
                     let memories = try await store.taskIngestionMemories(stage)
-                    let captures = state(agent).modelSelection.current?.supportsImages == false ? [] : try await store.taskIngestionCaptures(stage)
-                    let images = try await Task.detached(priority: .utility) { try captures.map { try Data(contentsOf: $0.imageURL) } }.value
+                    let availableCaptures = try await store.taskIngestionCaptures(stage)
+                    let captures = state(agent).modelSelection.current?.supportsImages == false ? availableCaptures.filter { !$0.hasImage } : availableCaptures
+                    let inputs = try await capturePromptInputs(captures)
                     let existing = try await store.workTasks()
                     let result = try await trackedPrompt(client, agent: agent, session: session,
-                        text: TaskPrompt.repairPrompt(stage: stage, captures: captures, memories: memories, tasks: existing),
-                        images: images, jobID: stage.jobID, maximumDuration: TaskIngestion.repairTimeLimit)
+                        text: TaskPrompt.repairPrompt(stage: stage, captures: captures, memories: memories, tasks: existing, ocrTexts: inputs.ocrTexts),
+                        images: inputs.images, jobID: stage.jobID, maximumDuration: TaskIngestion.repairTimeLimit)
                     try Task.checkCancellation()
                     guard result.stopReason == "end_turn" else { throw LibraryError.agentStopped }
                     let updated = try await store.applyTaskIngestion(stage.id, response: result.text)

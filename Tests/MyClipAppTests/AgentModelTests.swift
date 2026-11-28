@@ -197,6 +197,18 @@ private actor FixtureAccountStorage: AgentAccountStorage {
         let blocked = try await model.store.snapshot().jobs.first
         check(blocked?.state == .queued && blocked?.error != nil,
               "A blocked image batch is requeued for another try instead of marked completed")
+        if let blocked { try await model.store.finishJob(id: blocked.id, state: .cancelled) }
+        let textContext = CaptureContext(appName: "Fixture", bundleID: "fixture", windowTitle: "OCR-only source", windowID: 2, reason: .manual)
+        let textImage = try CapturedImage(image: context.makeImage()!)
+        try await model.store.record(image: textImage, context: textContext, agent: .opencode, organize: false,
+                                     extractedText: "OCR-only fixture body", storeImage: false)
+        let textJob = try await model.store.enqueue(sourceIDs: [textContext.id], agent: .opencode)
+        model.agents[.opencode]?.phase = .disconnected
+        await model.processNext(immediately: true, jobID: textJob, agent: .opencode)
+        let textRequests = try requests(.opencode, "session/prompt")
+        let textPayload = String(decoding: try JSONSerialization.data(withJSONObject: textRequests, options: [.sortedKeys]), as: UTF8.self)
+        check(textPayload.contains("OCR-only fixture body"), "Text-only captures send their OCR body to the organizing Agent")
+        check(!textPayload.contains("\"type\":\"image\""), "Text-only captures send no image attachment")
         let providerError = root.appendingPathComponent("provider-error-adapter")
         try "#!/bin/sh\nexport MYCLIP_ACP_SCENARIO=terminal_provider_error\nexec /usr/bin/python3 \(quote(fixture.path))\n"
             .write(to: providerError, atomically: true, encoding: .utf8)
