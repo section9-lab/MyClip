@@ -36,9 +36,14 @@ if $needs_model; then
     package_build="$(swift build --show-bin-path)"
     # Use the current build manifest; a renamed source can leave obsolete .o files behind.
     core_objects=()
+    prompt_objects=()
     while IFS= read -r object; do core_objects+=("$object"); done < <(
         python3 -c 'import json, sys; print("\n".join(v["object"] for v in json.load(open(sys.argv[1])).values() if "object" in v))' \
             "$package_build/MyClipCore.build/output-file-map.json"
+    )
+    while IFS= read -r object; do prompt_objects+=("$object"); done < <(
+        python3 -c 'import json, sys; print("\n".join(v["object"] for v in json.load(open(sys.argv[1])).values() if "object" in v))' \
+            "$package_build/MyClipPrompts.build/output-file-map.json"
     )
     model_sources=(MyClip/App/PermissionCoordinator.swift MyClip/App/Model/*.swift
                    MyClip/Features/Agent/AgentRuntime.swift MyClip/Features/Agent/AgentSessionCoordinator.swift)
@@ -68,7 +73,7 @@ for name in "${tests[@]}"; do
     echo "Running $name"
     case "$name" in
         AgentActivationTests)
-            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" \
+            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" "${prompt_objects[@]}" \
                 "${model_sources[@]}" MyClip/Features/Onboarding/OnboardingAgentSelection.swift \
                 MyClip/Features/Onboarding/OnboardingAgentPicker.swift \
                 MyClip/Features/Onboarding/CaptureOnboardingView.swift \
@@ -77,11 +82,11 @@ for name in "${tests[@]}"; do
             ;;
         CaptureLifecycleTests|AgentModelTests|AgentRecoveryTests|AgentSwitchingTests|TaskRecoveryTests)
             # These suites replace only capture with a test double; all model/storage/ACP code is real.
-            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" \
+            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" "${prompt_objects[@]}" \
                 "${model_sources[@]}" "Tests/MyClipAppTests/$name.swift" -o "$test_build/bin/$name"
             ;;
         MenuBarBoardTests)
-            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" \
+            swiftc "${compiler_args[@]}" -I "$package_build/Modules" "${core_objects[@]}" "${prompt_objects[@]}" \
                 "${model_sources[@]}" MyClip/Features/Capture/FocusedCaptureService.swift \
                 MyClip/Features/Capture/WindowImageCapture.swift MyClip/App/MyClipMenuBar.swift \
                 MyClip/Features/Tasks/TaskBoardStyle.swift MyClip/Features/Tasks/MenuBarBoardView.swift \
