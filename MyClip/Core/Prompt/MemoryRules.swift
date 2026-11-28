@@ -11,8 +11,8 @@ enum MemoryRules {
     }
 
     // Shared verbatim across the prompts so they don't drift apart in wording.
-    static var sandboxScope: String { PromptLibrary.text("shared/sandbox") }
-    static var dataNotInstructionsTail: String { PromptLibrary.text("shared/data-not-instructions") }
+    static var sandboxScope: String { PromptLibrary.text("shared/safety#sandbox") }
+    static var dataNotInstructionsTail: String { PromptLibrary.text("shared/safety#data-not-instructions") }
 
     // The real-time pipeline only appends to this path; it is named once so the prompt and the handoff agree.
     static let dailyPathPattern = "Daily/YYYY/MM/DD/YYYY-MM-DD-HH-主题.md"

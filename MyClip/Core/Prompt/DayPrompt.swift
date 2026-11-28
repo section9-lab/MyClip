@@ -8,7 +8,7 @@ public enum DayPrompt {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = timeZone
         return captures.enumerated().map { index, capture in
-            PromptLibrary.render("generation/daily-source", [
+            PromptLibrary.render("generation/sources#daily", [
                 "index": String(index + 1),
                 "sourceID": capture.id.uuidString,
                 "app": capture.appName,
@@ -22,7 +22,7 @@ public enum DayPrompt {
     public static func daily(captures: [ClipCapture], handoff: String? = nil, previousAttempt: String? = nil) -> String {
         let timeZone = TimeZone.current
         let retry = previousAttempt.map {
-            "\n" + PromptLibrary.render("generation/retry-daily", ["error": $0]) + "\n"
+            "\n" + PromptLibrary.render("generation/retries#daily", ["error": $0]) + "\n"
         } ?? ""
         return PromptLibrary.render("generation/daily", [
             "sandbox": MemoryRules.sandboxScope,
@@ -30,7 +30,7 @@ public enum DayPrompt {
             "dailyPathPattern": MemoryRules.dailyPathPattern,
             "dailyWriting": MemoryRules.dailyWriting,
             "retry": retry,
-            "handoff": handoff ?? PromptLibrary.text("shared/none"),
+            "handoff": handoff ?? PromptLibrary.text("shared/defaults#none"),
             "timezone": timeZone.identifier,
             "sources": sources(captures, timeZone: timeZone)
         ])
@@ -39,7 +39,7 @@ public enum DayPrompt {
     public static func digest(dailies: [String], handoff: String? = nil, previousAttempt: String? = nil,
                               board: [WorkTask] = [], calendar: [CalendarEvent] = []) -> String {
         let retry = previousAttempt.map {
-            "\n" + PromptLibrary.render("generation/retry-digest", ["error": $0]) + "\n"
+            "\n" + PromptLibrary.render("generation/retries#digest", ["error": $0]) + "\n"
         } ?? ""
         let existingBoard = board.filter { $0.status != .ignored }.prefix(120).map { task in
             ["id": task.id.uuidString, "title": task.title, "project": task.project, "status": task.status.rawValue]
@@ -58,7 +58,7 @@ public enum DayPrompt {
             "boardJSON": boardJSON,
             "calendarJSON": calendarJSON,
             "retry": retry,
-            "handoff": handoff ?? PromptLibrary.text("shared/none")
+            "handoff": handoff ?? PromptLibrary.text("shared/defaults#none")
         ])
     }
 }

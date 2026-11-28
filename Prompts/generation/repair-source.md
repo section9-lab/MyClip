@@ -1,1 +1,0 @@
-sourceID={{sourceID}} · {{app}} · {{date}}

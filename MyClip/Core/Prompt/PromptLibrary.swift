@@ -22,11 +22,31 @@ enum PromptLibrary {
     }()
 
     static func text(_ name: String) -> String {
-        let url = directory.appendingPathComponent(name.hasSuffix(".md") ? name : name + ".md")
+        let parts = name.split(separator: "#", maxSplits: 1).map(String.init)
+        let file = parts[0].hasSuffix(".md") ? parts[0] : parts[0] + ".md"
+        let url = directory.appendingPathComponent(file)
         guard let raw = try? String(contentsOf: url, encoding: .utf8) else {
             preconditionFailure("Missing prompt file: \(name) in \(directory.path); exists=\(FileManager.default.fileExists(atPath: url.path))")
         }
-        return strippingFrontMatter(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        let whole = strippingFrontMatter(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard parts.count == 2 else { return whole }
+        return section(parts[1], in: whole)
+    }
+
+    /// Fragments are stored as `## name` sections. Only fragment files use this; body files keep their own Markdown
+    /// headings and are read whole.
+    private static func section(_ name: String, in text: String) -> String {
+        let marker = "## \(name)"
+        var collecting = false
+        var lines: [String] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line == marker { collecting = true; continue }
+            if collecting, line.hasPrefix("## ") { break }
+            if collecting { lines.append(String(line)) }
+        }
+        let result = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        Swift.precondition(!result.isEmpty, "Missing section \(name)")
+        return result
     }
 
     static func render(_ name: String, _ values: [String: String]) -> String {

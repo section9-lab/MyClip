@@ -5,49 +5,49 @@ enum HandoffPrompt {
 
     static func make(job: ClipJob, captures: [ClipCapture], changedPaths: [String], deletedCount: Int, completedAt: Date,
                      lint: MemoryLintReport = MemoryLintReport(), rolledBack: [String] = []) -> String {
-        var result = PromptLibrary.render("handoff/header", [
+        var result = PromptLibrary.render("handoff/blocks#header", [
             "jobID": job.id.uuidString,
             "agent": job.agent.rawValue,
             "completedAt": completedAt.ISO8601Format()
         ])
         if let start = captures.map(\.date).min(), let end = captures.map(\.date).max() {
-            result += "\n" + PromptLibrary.render("handoff/range", [
+            result += "\n" + PromptLibrary.render("handoff/blocks#range", [
                 "start": start.ISO8601Format(),
                 "end": end.ISO8601Format()
             ])
         }
-        result += "\n" + PromptLibrary.render("handoff/source-ids", [
+        result += "\n" + PromptLibrary.render("handoff/blocks#source-ids", [
             "sourceIDs": job.sourceIDs.map(\.uuidString).joined(separator: ", ")
         ])
-        result += "\n" + PromptLibrary.render("handoff/result", [
+        result += "\n" + PromptLibrary.render("handoff/blocks#result", [
             "changedCount": String(changedPaths.count),
             "deletedCount": String(deletedCount)
         ])
         for path in changedPaths.sorted() {
-            let line = "\n" + PromptLibrary.render("handoff/updated", ["path": path])
+            let line = "\n" + PromptLibrary.render("handoff/blocks#updated", ["path": path])
             guard result.utf8.count + line.utf8.count <= 4_000 else {
-                result += "\n" + PromptLibrary.text("handoff/omitted")
+                result += "\n" + PromptLibrary.text("handoff/blocks#omitted")
                 break
             }
             result += line
         }
         // Cap problems are the agent's to fix, never the user's: the instruction travels with the handoff until the page is split.
-        let mandatory = rolledBack.map { PromptLibrary.render("handoff/rolled-back", ["path": $0]) } + lint.mandatoryLines
+        let mandatory = rolledBack.map { PromptLibrary.render("handoff/blocks#rolled-back", ["path": $0]) } + lint.mandatoryLines
         if !mandatory.isEmpty {
-            result += "\n" + PromptLibrary.text("handoff/mandatory-header")
+            result += "\n" + PromptLibrary.text("handoff/blocks#mandatory-header")
             for line in mandatory {
-                let text = "\n" + PromptLibrary.render("handoff/row", ["text": line])
+                let text = "\n" + PromptLibrary.render("handoff/blocks#row", ["text": line])
                 guard result.utf8.count + text.utf8.count <= limit else { break }
                 result += text
             }
         }
         // Vault checks ride along so the next run can repair structure while it has the files open.
         if !lint.isEmpty {
-            result += "\n" + PromptLibrary.text("handoff/hints-header")
+            result += "\n" + PromptLibrary.text("handoff/blocks#hints-header")
             for line in lint.lines {
-                let text = "\n" + PromptLibrary.render("handoff/row", ["text": line])
+                let text = "\n" + PromptLibrary.render("handoff/blocks#row", ["text": line])
                 guard result.utf8.count + text.utf8.count <= limit else {
-                    result += "\n" + PromptLibrary.text("handoff/hints-omitted")
+                    result += "\n" + PromptLibrary.text("handoff/blocks#hints-omitted")
                     break
                 }
                 result += text
@@ -64,9 +64,9 @@ extension MemoryLintReport {
         let maxBodyKB = String(MemoryDocument.maxBodyBytes / 1000)
         let threeQuartersKB = String(MemoryDocument.maxBodyBytes * 3 / 4 / 1000)
         return invalidFiles.map {
-            PromptLibrary.render("handoff/invalid-file", ["path": $0, "maxBodyKB": maxBodyKB])
+            PromptLibrary.render("handoff/blocks#invalid-file", ["path": $0, "maxBodyKB": maxBodyKB])
         } + mustSplit.map {
-            PromptLibrary.render("handoff/must-split", ["path": $0, "maxBodyKB": maxBodyKB, "threeQuartersKB": threeQuartersKB])
+            PromptLibrary.render("handoff/blocks#must-split", ["path": $0, "maxBodyKB": maxBodyKB, "threeQuartersKB": threeQuartersKB])
         }
     }
 
@@ -80,16 +80,16 @@ extension MemoryLintReport {
             result.append(PromptLibrary.render(name, values))
         }
         // Stale state and secrets lead: they are wrong now, the rest is structure.
-        add("handoff/line-sensitive", sensitive)
-        add("handoff/line-expired", expired)
-        add("handoff/line-unknown-citations", unknownCitations)
-        add("handoff/line-broken-links", brokenLinks)
-        add("handoff/line-unlinked-mentions", unlinkedMentions)
-        add("handoff/line-candidate-entities", candidateEntities)
-        add("handoff/line-oversized", oversized)
-        add("handoff/line-hubs", hubs)
-        add("handoff/line-long-lines", longLines, extra: ["excerptLimit": String(GraphConstants.excerptLimit)])
-        add("handoff/line-misfiled", misfiled)
+        add("handoff/lint-lines#sensitive", sensitive)
+        add("handoff/lint-lines#expired", expired)
+        add("handoff/lint-lines#unknown-citations", unknownCitations)
+        add("handoff/lint-lines#broken-links", brokenLinks)
+        add("handoff/lint-lines#unlinked-mentions", unlinkedMentions)
+        add("handoff/lint-lines#candidate-entities", candidateEntities)
+        add("handoff/lint-lines#oversized", oversized)
+        add("handoff/lint-lines#hubs", hubs)
+        add("handoff/lint-lines#long-lines", longLines, extra: ["excerptLimit": String(GraphConstants.excerptLimit)])
+        add("handoff/lint-lines#misfiled", misfiled)
         return result
     }
 }

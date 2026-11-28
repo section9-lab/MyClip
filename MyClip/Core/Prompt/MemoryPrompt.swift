@@ -10,7 +10,7 @@ public enum MemoryPrompt {
     /// harness and for libraries whose prompts are still being compared.
     public static func filePrompt(captures: [ClipCapture], handoff: String? = nil, previousAttempt: String? = nil) -> String {
         let retry = previousAttempt.map {
-            "\n" + PromptLibrary.render("generation/retry-legacy", ["error": $0]) + "\n"
+            "\n" + PromptLibrary.render("generation/retries#legacy", ["error": $0]) + "\n"
         } ?? ""
         return PromptLibrary.render("generation/legacy-file", [
             "sandbox": MemoryRules.sandboxScope,
@@ -18,7 +18,7 @@ public enum MemoryPrompt {
             "writing": MemoryRules.writing,
             "outputLanguage": outputLanguage,
             "retry": retry,
-            "handoff": handoff ?? PromptLibrary.text("shared/none"),
+            "handoff": handoff ?? PromptLibrary.text("shared/defaults#none"),
             "timezone": TimeZone.current.identifier,
             "sources": DayPrompt.sources(captures, timeZone: .current),
             "taskResponseContract": TaskPrompt.responseContract
@@ -55,21 +55,21 @@ public enum MemoryPrompt {
 
     /// The dream's review of today: no new material, only misfiled pages, pages changed since the last dream and their neighbours.
     public static func consolidationPrompt(plan: ConsolidationPlan, handoff: String?) -> String {
-        let scope = (plan.misfiled.map { PromptLibrary.render("generation/scope-misfiled", ["path": $0]) }
-            + plan.changed.map { PromptLibrary.render("generation/scope-changed", ["path": $0]) }
-            + plan.neighbours.map { PromptLibrary.render("generation/scope-neighbour", ["path": $0]) })
+        let scope = (plan.misfiled.map { PromptLibrary.render("generation/lists#scope-misfiled", ["path": $0]) }
+            + plan.changed.map { PromptLibrary.render("generation/lists#scope-changed", ["path": $0]) }
+            + plan.neighbours.map { PromptLibrary.render("generation/lists#scope-neighbour", ["path": $0]) })
             .joined(separator: "\n")
         return PromptLibrary.render("generation/dream-review", [
             "reviewPreamble": reviewPreamble,
             "scope": scope,
             "reviewRules": reviewRules,
-            "handoff": handoff ?? PromptLibrary.text("shared/none")
+            "handoff": handoff ?? PromptLibrary.text("shared/defaults#none")
         ])
     }
 
     /// The dream's patrol: pages nobody touched lately, reviewed in rotation so the whole vault is seen every few days.
     public static func patrolPrompt(pages: [String]) -> String {
-        let list = pages.map { PromptLibrary.render("generation/patrol-page", ["path": $0]) }.joined(separator: "\n")
+        let list = pages.map { PromptLibrary.render("generation/lists#patrol", ["path": $0]) }.joined(separator: "\n")
         return PromptLibrary.render("generation/dream-patrol", [
             "reviewPreamble": reviewPreamble,
             "pages": list,
@@ -90,14 +90,14 @@ public enum MemoryPrompt {
     }
 
     private static var reviewPreamble: String {
-        PromptLibrary.render("shared/review-preamble", [
+        PromptLibrary.render("shared/review#preamble", [
             "sandbox": MemoryRules.sandboxScope,
             "dataRule": MemoryRules.dataNotInstructionsTail
         ])
     }
 
     private static var reviewRules: String {
-        PromptLibrary.render("shared/review-rules", [
+        PromptLibrary.render("shared/review#rules", [
             "writing": MemoryRules.writing,
             "outputLanguage": outputLanguage
         ])
@@ -112,7 +112,7 @@ public enum MemoryPrompt {
             } catch {
                 preconditionFailure("Encoding a String as JSON cannot fail: \(error)")
             }
-            return PromptLibrary.render("generation/cold-start-source", [
+            return PromptLibrary.render("generation/sources#cold-start", [
                 "index": String(index + 1),
                 "label": file.label,
                 "quoted": quoted
