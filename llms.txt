@@ -6,11 +6,11 @@ MyClip is an open-source macOS app. It captures the focused application window, 
 
 Requires macOS 13+, Node.js 22+, and an account for your selected Agent. Apple Silicon and Intel builds are available from GitHub Releases.
 
-Screenshots and Markdown notes are stored on your Mac; OCR runs on-device. AI organization may use the selected Agent's cloud service. Connected MCP clients can retrieve saved notes and may receive short profile and current-focus summaries when they connect. The memory_search and memory_get tools are read-only: they do not edit notes, take screenshots, or start AI organization. Turn off MCP access in Settings to pause it.
+New screenshots are recognized on your Mac and discarded; only OCR text and source metadata are saved. AI organization reads the OCR text to create Daily Markdown and may use the selected Agent's cloud service. Historical screenshots saved by older versions remain local until they expire. Connected MCP clients can retrieve saved notes and may receive short profile and current-focus summaries when they connect. The memory_search and memory_get tools are read-only: they do not edit notes, take screenshots, or start AI organization. Turn off MCP access in Settings to pause it.
 
 ## Guides
 
-- [How to search your screen history on Mac](https://myclip.vibevibe.cc/guides/search-screen-history/index.md): Find a captured screen in MyClip: search its text, filter by app or date, and open the original screenshot to check what you saw.
+- [How to search your screen history on Mac](https://myclip.vibevibe.cc/guides/search-screen-history/index.md): Find a captured screen in MyClip: search its OCR text, filter by app or date, and open the saved text record to check what was recognized.
 - [Connect MyClip to Codex](https://myclip.vibevibe.cc/guides/codex/index.md): Set up MyClip's local MCP server, check the connection, and search saved notes from Codex.
 - [Connect MyClip to Claude Code](https://myclip.vibevibe.cc/guides/claude-code/index.md): Connect Claude Code to MyClip, then search and read the notes saved on your Mac.
 

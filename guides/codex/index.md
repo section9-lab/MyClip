@@ -65,7 +65,7 @@ Start with `memory_search`, then use `memory_get` when more context is needed. T
 
 ## Local storage and Agent access
 
-Screenshots and Markdown memories are stored on your Mac. AI organization may send captures to your selected Agent's cloud service. Connecting Codex makes retrieved memory content available to Codex under its own data settings. A short summary of updated `Profile.md` and `Now.md` files may also be shared when the MCP connection starts.
+New screenshots are recognized on your Mac and discarded; OCR text and Markdown memories are stored locally. AI organization reads the OCR text and may use your selected Agent's cloud service. Historical screenshots saved by older versions remain local until they expire. Connecting Codex makes retrieved memory content available to Codex under its own data settings. A short summary of updated `Profile.md` and `Now.md` files may also be shared when the MCP connection starts.
 
 Both MCP tools are read-only: they do not edit memories, trigger capture, or start AI organization. Turn off **MyClip MCP service** to pause memory queries and connection summaries. Keep MyClip open when you want to capture new work; quit it to stop capture.
 
