@@ -67,7 +67,7 @@ For example:
 
 > Use MyClip to find the release checklist I reviewed yesterday. Cite the source capture times and tell me if the notes leave anything unclear.
 
-MCP searches saved memories rather than performing a Timeline OCR search. Its two tools, `memory_search` and `memory_get`, are read-only. A query does not capture a new screen or start organization of queued screenshots.
+MCP searches saved memories rather than performing a Timeline OCR search. Its three tools, `memory_recall`, `memory_search`, and `memory_get`, are read-only. A query does not capture a new screen or start organization of queued screenshots.
 
 ## Where the text and notes are stored
 
