@@ -18,10 +18,7 @@ struct TaskDashboardView: View {
 
     private var visibleTaskRows: Int { min(5, max(1, columns.map { status in tasks.filter { $0.status == status }.count }.max() ?? 0)) }
 
-    private var tasks: [WorkTask] {
-        let query = model.search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return model.workTasks.filter { query.isEmpty || ($0.title + " " + $0.project + " " + $0.evidence.map(\.body).joined(separator: " ")).localizedCaseInsensitiveContains(query) }
-    }
+    private var tasks: [WorkTask] { model.workTasks }
 
     var body: some View {
         GeometryReader { geometry in
@@ -77,8 +74,8 @@ struct TaskDashboardView: View {
             }
             boardStatus
             if tasks.filter({ $0.status != .ignored }).isEmpty {
-                LibraryUnavailableView(model.search.isEmpty ? String(localized: "从一项待办开始") : String(localized: "没有匹配的任务"), systemImage: "checklist",
-                    description: Text(model.search.isEmpty ? String(localized: "新建待办，或让 AI 从 Memory 发现工作。之后 AI 会根据截图与记忆更新进展。") : String(localized: "尝试搜索任务名称、项目或来源依据。")))
+                LibraryUnavailableView(String(localized: "从一项待办开始"), systemImage: "checklist",
+                    description: Text("新建待办，或让 AI 从 Memory 发现工作。之后 AI 会根据截图与记忆更新进展。"))
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
             }
             if width >= 680 {

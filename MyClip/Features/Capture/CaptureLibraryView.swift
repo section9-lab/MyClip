@@ -47,8 +47,6 @@ struct CaptureLibraryView: View {
                 if captures.isEmpty {
                     if model.captureFilter.isActive {
                         LibraryEmptyView(symbol: "line.3.horizontal.decrease", title: String(localized: "没有符合条件的截图"), detail: String(localized: "试试其他应用、日期或触发事件，或清除筛选条件。"), action: String(localized: "清除筛选")) { model.captureFilter = CaptureFilter() }
-                    } else if !model.search.isEmpty {
-                        LibraryEmptyView(symbol: "magnifyingglass", title: String(localized: "没有找到相关截图"), detail: String(localized: "试试其他关键词，或清除搜索查看全部截图。"), action: String(localized: "清除搜索")) { model.search = "" }
                     } else {
                         LibraryEmptyView(symbol: model.capturing ? "record.circle" : "macwindow", title: model.capturing ? String(localized: "等待第一张截图") : String(localized: "等待自动采集"), detail: model.preferences.captureSettings.description, action: String(localized: "查看采集设置")) { model.open(.settings) }
                     }
@@ -107,7 +105,7 @@ struct CaptureLibraryView: View {
             if folding, scenes.count < captures.count {
                 Text("\(scenes.count) 个画面 · \(captures.count) 次出现")
             } else {
-                Text(model.search.isEmpty && !model.captureFilter.isActive ? String(localized: "\(model.library.imageCount) 条独立来源") : String(localized: "\(model.results.captureCount) 条结果"))
+                Text(model.captureFilter.isActive ? String(localized: "\(model.results.captureCount) 条结果") : String(localized: "\(model.library.imageCount) 条独立来源"))
             }
             if model.results.captureCount > captures.count { Text("显示最近 \(captures.count) 条记录") }
         }.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)

@@ -35,25 +35,31 @@ private enum MemoryPresentation {
 
 private struct MemoryDirectoryView: View {
     @ObservedObject var model: MyClipModel
+    @Binding var searchFocused: Bool
 
     var body: some View {
-        List(selection: selection) {
-            OutlineGroup(MemoryFileNode.tree(model.library), id: \.selection, children: \.children) { node in
-                Label {
-                    Text(node.name).lineLimit(1)
-                } icon: {
-                    Image(systemName: node.entry == nil ? "folder" : "doc.text")
-                        .foregroundStyle(node.entry == nil ? Color.blue : Color.secondary)
+        VStack(spacing: 0) {
+            LibrarySearchField(text: $model.search, focused: $searchFocused, placeholder: String(localized: "搜索记忆"))
+                .frame(height: 28)
+                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
+            List(selection: selection) {
+                OutlineGroup(MemoryFileNode.tree(model.library), id: \.selection, children: \.children) { node in
+                    Label {
+                        Text(node.name).lineLimit(1)
+                    } icon: {
+                        Image(systemName: node.entry == nil ? "folder" : "doc.text")
+                            .foregroundStyle(node.entry == nil ? Color.blue : Color.secondary)
+                    }
+                    .padding(.vertical, 3).tag(node.selection).help(node.id)
                 }
-                .padding(.vertical, 3).tag(node.selection).help(node.id)
-            }
-        }.listStyle(.sidebar).scrollContentBackground(.hidden)
-        .contextMenu {
-            Button(String(localized: "Memory 根目录"), systemImage: "folder") {
-                model.search = ""; model.selectedEntry = nil; model.memoryFolder = ""
-            }
-            Button(String(localized: "在 Finder 中打开"), systemImage: "arrow.up.forward.square") {
-                NSWorkspace.shared.open(model.store.root.appendingPathComponent("Memory"))
+            }.listStyle(.sidebar).scrollContentBackground(.hidden)
+            .contextMenu {
+                Button(String(localized: "Memory 根目录"), systemImage: "folder") {
+                    model.search = ""; model.selectedEntry = nil; model.memoryFolder = ""
+                }
+                Button(String(localized: "在 Finder 中打开"), systemImage: "arrow.up.forward.square") {
+                    NSWorkspace.shared.open(model.store.root.appendingPathComponent("Memory"))
+                }
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
@@ -81,6 +87,7 @@ struct KnowledgeLibraryView: View {
     @State private var proposal: MemoryProposal?
     @State private var showingCloudSync = false
     @State private var showingInvalidFiles = false
+    @State private var searchFocused = false
 
     private var selected: KnowledgeEntry? {
         model.selectedMemoryEntry
@@ -103,7 +110,7 @@ struct KnowledgeLibraryView: View {
                 Divider()
             }
             HSplitView {
-                MemoryDirectoryView(model: model)
+                MemoryDirectoryView(model: model, searchFocused: $searchFocused)
                 content.frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -117,6 +124,9 @@ struct KnowledgeLibraryView: View {
         }
         .sheet(isPresented: $showingCloudSync) { MemoryCloudSyncView(sync: model.cloudSync) }
         .sheet(item: $proposal) { ProposalReviewView(model: model, proposal: $0) }
+        .onReceive(NotificationCenter.default.publisher(for: .init("MyClipFocusSearch"))) { _ in
+            searchFocused = true
+        }
         .task(id: model.library.entries.first { $0.relativePath == "Memory.md" }?.id) {
             if model.selectedEntry == nil && model.memoryFolder == nil && model.search.isEmpty {
                 model.selectedEntry = model.library.entries.first { $0.relativePath == "Memory.md" }?.id

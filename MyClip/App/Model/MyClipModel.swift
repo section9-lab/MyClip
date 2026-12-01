@@ -70,16 +70,6 @@ enum LibraryPage: String, CaseIterable, Identifiable {
         case .settings: String(localized: "设置")
         }
     }
-    var supportsSearch: Bool { self == .memory || self == .captures || self == .dashboard }
-    var searchPlaceholder: String {
-        switch self {
-        case .memory: String(localized: "搜索记忆")
-        case .captures: String(localized: "搜索截图")
-        case .dashboard: String(localized: "搜索任务")
-        case .calendar: ""
-        case .agents, .settings: ""
-        }
-    }
     var symbol: String {
         switch self {
         case .dashboard: "rectangle.split.3x1"

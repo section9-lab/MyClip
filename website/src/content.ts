@@ -20,10 +20,10 @@ export const guides = [
     slug: "search-screen-history",
     label: "Screen history",
     category: "Using MyClip",
-    title: "How to search your screen history on Mac",
-    pageTitle: "How to Search Screen History on Mac — MyClip",
+    title: "How to find a screen from your history on Mac",
+    pageTitle: "Find a Screen from Mac History — MyClip",
     description:
-      "Find a captured screen in MyClip: search its OCR text, filter by app or date, and open the saved text record to check what was recognized.",
+      "Browse MyClip Timeline by app, date, or trigger, then search the Memory notes organized from those captures with Command-F.",
     source: "docs/guides/search-screen-history.md",
   },
   {

@@ -92,21 +92,16 @@ document.addEventListener('DOMContentLoaded', () => {
   window.resetAppDemo=()=>{state=createState();currentScene='';manualScene='';};
   root.addEventListener('input', event => {
     pause();const el=event.target;
-    if(el.id==='app-search'){
+    if(el.id==='memory-search'){
       state.query=el.value;state.modal=null;state.toast='';
-      if(!['memory','timeline','kanban'].includes(state.page)){state.page='memory';draw();const input=root.querySelector('#app-search');input.focus();input.setSelectionRange(input.value.length,input.value.length);}
-      else root.querySelector('#view-content').innerHTML=views[state.page](state);
-      root.querySelector('.search-clear').hidden=!state.query;
+      root.querySelector('#view-content').innerHTML=views.memory(state);
+      const input=root.querySelector('#memory-search');input.focus();input.setSelectionRange(input.value.length,input.value.length);
     }
     if(el.id==='markdown-editor')state.editorDraft=el.value;
     if(el.id==='report-editor')state.reportDraft=el.value;
   });
   root.addEventListener('change', event => {
     pause();const el=event.target;
-    if(el.id==='app-search'){
-      if(state.query!==el.value){state.query=el.value;root.querySelector('#view-content').innerHTML=views[state.page](state);root.querySelector('.search-clear').hidden=!state.query;}
-      return;
-    }
     if(el.dataset.check){state.settings[el.dataset.check]=el.checked;return;}
     const key=el.dataset.setting;if(!key)return;
     if(key==='reportDate'&&(!el.value||!el.checkValidity())){draw();return;}
@@ -132,7 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(target.dataset.candidate){state.candidateOpen=state.candidateOpen===target.dataset.candidate?null:target.dataset.candidate;draw();return;}
     const id=target.dataset.id,value=target.dataset.value;
     switch(target.dataset.action){
-      case 'clear-search':state.query='';draw();root.querySelector('#app-search').focus();return;
+      case 'clear-search':state.query='';draw();root.querySelector('#memory-search')?.focus();return;
       case 'sidebar': {const shell=root.querySelector('.library-shell');shell.classList.toggle('sidebar-collapsed');return;}
       case 'onboarding-next':state.onboardingStep=2;navigate('onboarding-agent');return;
       case 'onboarding-back':state.onboardingStep=1;navigate('onboarding-ready');return;

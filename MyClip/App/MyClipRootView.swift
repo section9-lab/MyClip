@@ -4,7 +4,6 @@ import MyClipCore
 
 struct MyClipRootView: View {
     @ObservedObject var model: MyClipModel
-    @State private var searchFocused = false
     @State private var showingOnboarding = false
 
     var body: some View {
@@ -33,9 +32,6 @@ struct MyClipRootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .init("MyClipShowOnboarding"))) { _ in
             if !model.preview { showingOnboarding = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .init("MyClipFocusSearch"))) { _ in
-            if !showingOnboarding && model.page?.supportsSearch == true { searchFocused = true }
         }
     }
 
@@ -87,11 +83,6 @@ struct MyClipRootView: View {
     private var libraryContent: some View {
         NavigationSplitView {
             VStack(spacing: 0) {
-                if let page = model.page, page.supportsSearch {
-                    LibrarySearchField(text: $model.search, focused: $searchFocused, placeholder: page.searchPlaceholder)
-                        .frame(height: 28)
-                        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 14)
-                }
                 List(selection: $model.page) {
                     Section("资料库") {
                         sidebarRow(.memory)

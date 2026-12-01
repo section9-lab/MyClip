@@ -151,7 +151,7 @@ final class MyClipAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValida
         edit.addItem(withTitle: String(localized: "粘贴"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: String(localized: "全选"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
-        let search = edit.addItem(withTitle: String(localized: "搜索资料库"), action: #selector(focusSearch), keyEquivalent: "f")
+        let search = edit.addItem(withTitle: String(localized: "搜索记忆"), action: #selector(focusSearch), keyEquivalent: "f")
         search.target = self
         editItem.submenu = edit
         bar.addItem(editItem)
@@ -227,7 +227,7 @@ final class MyClipAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValida
             return model?.preview == false
         }
         if menuItem.action == #selector(focusSearch) {
-            return NSApp.keyWindow !== settingsWindow && model?.page?.supportsSearch == true
+            return NSApp.keyWindow !== settingsWindow && model?.page == .memory
         }
         return true
     }
