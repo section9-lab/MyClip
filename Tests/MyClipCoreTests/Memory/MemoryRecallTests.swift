@@ -82,6 +82,21 @@ final class MemoryRecallTests: XCTestCase {
         XCTAssertEqual(rejected["isError"] as? Bool, true, "Unknown arguments are rejected")
     }
 
+    func testDailyNotesDecayWithAgeWhileCuratedPagesStayEvergreen() async throws {
+        let store = try LibraryStore(root: root)
+        let old = try writeMemory(path: "Daily/2026/01/01/2026-01-01-10-route.md", title: "旧记录",
+                                  body: "路由复盘：连接超时的原因。")
+        let recent = try writeMemory(path: "Daily/2026/11/20/2026-11-20-10-route.md", title: "新记录",
+                                     body: "路由复盘：连接超时的原因。")
+        let wiki = try writeMemory(path: "Wiki/Topics/Router.md", title: "Router", body: "路由复盘：连接超时的原因。")
+        let found = try await store.searchMemories(query: "路由复盘")
+        XCTAssertEqual(found.first?.id, wiki, "A curated Wiki page does not decay")
+        let daily = found.filter { $0.relativePath.hasPrefix("Daily/") }
+        XCTAssertEqual(daily.map(\.id), [recent, old], "The older daily note loses weight")
+        let oldWeight = MemoryRanking.recency(path: "Daily/2026/01/01/2026-01-01-10-route.md", observedAt: nil, updatedAt: Date())
+        let recentWeight = MemoryRanking.recency(path: "Daily/2026/11/20/2026-11-20-10-route.md", observedAt: nil, updatedAt: Date())
+        XCTAssertLessThan(oldWeight, recentWeight)
+    }
 
     func testImportanceMultiplierStaysBoundedAndNeutralWhenAbsent() {
         XCTAssertEqual(MemoryRanking.importance(nil), 1.0)
@@ -92,31 +107,14 @@ final class MemoryRecallTests: XCTestCase {
         XCTAssertEqual(MemoryRanking.importance(-3), 0.8, accuracy: 0.0001)
     }
 
-    func testDailyRecencyHalvesAfterThirtyDaysAndCuratedFilesStayEvergreen() {
-        let start = ISO8601DateFormatter().date(from: "2026-01-01T00:00:00+08:00")!
-        let daily = "Daily/2026/01/01/2026-01-01-10-note.md"
-        let later = start.addingTimeInterval(365 * 86_400)
-        XCTAssertEqual(MemoryRanking.recency(path: daily, observedAt: nil, updatedAt: start, now: start.addingTimeInterval(30 * 86_400)),
-                       0.5, accuracy: 0.01)
-        XCTAssertEqual(MemoryRanking.recency(path: "Memory.md", observedAt: nil, updatedAt: start, now: later), 1)
-        XCTAssertEqual(MemoryRanking.recency(path: "Wiki/Topics/Note.md", observedAt: nil, updatedAt: start, now: later), 1)
-    }
-
-
-    func testMMRKeepsASecondSlotForADifferentSnippet() {
-        let first = memory("A", passage: "alpha beta gamma delta", score: 10)
-        let duplicate = memory("B", passage: "alpha beta gamma delta", score: 9.5)
-        let different = memory("C", passage: "delta epsilon zeta eta", score: 9)
-        let selected = MemoryRanking.diversify([first, duplicate, different], limit: 2)
-        XCTAssertEqual(selected.map(\.memory.title), ["A", "C"], "A near-duplicate yields its slot to a different snippet")
-        XCTAssertEqual(MemoryRanking.diversify([first], limit: 3).count, 1, "The result limit is still respected")
-    }
-
-    private func memory(_ title: String, passage: String, score: Double) -> MemoryHit {
-        let entry = KnowledgeEntry(id: UUID(), kind: .memory, title: title, body: passage, revision: 1, updatedAt: Date(timeIntervalSince1970: 1),
-                                   agent: .codex, sourceIDs: [], fileURL: URL(fileURLWithPath: "/tmp/\(title).md"), relativePath: "Wiki/\(title).md")
-        let text = MemoryPassage(ordinal: 0, text: passage, startOffset: 0, sourceIDs: [], eventTime: nil)
-        return MemoryHit(memory: entry, passages: [text], score: score, via: [], links: [])
+    func testPassagePageImportanceUsesTheHighestAnnotation() async throws {
+        let store = try LibraryStore(root: root)
+        let id = try writeMemory(path: "Wiki/Topics/Release.md", title: "Release",
+                                 body: "- 普通说明。 <!-- importance: 2 -->\n\n- 关键决定。 <!-- importance: 9 -->")
+        _ = try await store.readMemory(id)
+        let stored = try await store.pageImportance()[id.uuidString]
+        XCTAssertEqual(stored, 9)
+        XCTAssertEqual(MemoryRanking.importance(stored), 1.2, accuracy: 0.0001)
     }
 
     func testOlderLibraryGainsRecallColumnsOnMigration() async throws {
@@ -142,5 +140,21 @@ final class MemoryRecallTests: XCTestCase {
         XCTAssertEqual(version, "18")
         let recalled = try await reopened.triggerRecall(message: "发布流程")
         XCTAssertEqual(recalled.map(\.memory.id), [id], "Rebuilding the derived tables restores the trigger index")
+    }
+
+    func testMMRKeepsASecondSlotForADifferentSnippet() {
+        let first = memory("A", passage: "alpha beta gamma delta", score: 10)
+        let duplicate = memory("B", passage: "alpha beta gamma delta", score: 9.5)
+        let different = memory("C", passage: "delta epsilon zeta eta", score: 9)
+        let selected = MemoryRanking.diversify([first, duplicate, different], limit: 2)
+        XCTAssertEqual(selected.map(\.memory.title), ["A", "C"], "A near-duplicate yields its slot to a different snippet")
+        XCTAssertEqual(MemoryRanking.diversify([first], limit: 3).count, 1, "The result limit is still respected")
+    }
+
+    private func memory(_ title: String, passage: String, score: Double) -> MemoryHit {
+        let entry = KnowledgeEntry(id: UUID(), kind: .memory, title: title, body: passage, revision: 1, updatedAt: Date(timeIntervalSince1970: 1),
+                                   agent: .codex, sourceIDs: [], fileURL: URL(fileURLWithPath: "/tmp/\(title).md"), relativePath: "Wiki/\(title).md")
+        let text = MemoryPassage(ordinal: 0, text: passage, startOffset: 0, sourceIDs: [], eventTime: nil)
+        return MemoryHit(memory: entry, passages: [text], score: score, links: [])
     }
 }

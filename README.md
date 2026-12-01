@@ -55,7 +55,7 @@ In **Settings → MCP memory access**, enable the service, select your clients, 
 | Codex | [Connect Codex to your Mac work memories](docs/integrations/codex.md) |
 | Claude Code | [Search MyClip memories from Claude Code](docs/integrations/claude-code.md) |
 
-MyClip also includes setup for Claude Desktop, Cursor, OpenCode, and WorkBuddy. The local server exposes two read-only tools: `memory_search` finds relevant excerpts; `memory_get` reads a returned memory path or section with links and source information. Queries do not edit memories, take screenshots, or start AI organization.
+MyClip also includes setup for Claude Desktop, Cursor, OpenCode, and WorkBuddy. The local server exposes three read-only tools: `memory_recall` matches trigger phrases in the user's message against curated notes; `memory_search` finds relevant excerpts; `memory_get` reads a returned memory path or section with links and source information. Queries do not edit memories, take screenshots, or start AI organization.
 
 Connected clients receive retrieved memory content and may receive short summaries of updated profile and current-focus notes when they connect. Their own data settings apply. Turn off the MCP service in MyClip Settings to pause access.
 

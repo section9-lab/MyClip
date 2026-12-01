@@ -73,7 +73,7 @@ final class MemoryPromptTests: XCTestCase {
     func testEntityPagesUseDatedFactLinesAndEditsStayLocal() {
         let prompt = MemoryPrompt.filePrompt(captures: [])
         XCTAssertTrue(prompt.contains("[[Daily/2026/09/20/2026-09-20-14-路由超时排查#路由超时排查|9/20]]"), "Fact lines link the Daily section that holds the details")
-        XCTAssertTrue(prompt.contains("约 120 字以内") && prompt.contains("约 \(GraphConstants.excerptLimit * GraphConstants.passagesPerHit) 字"), "One fact per line, sized for snippets")
+        XCTAssertTrue(prompt.contains("约 120 字以内") && prompt.contains("约 \(RecallConstants.excerptLimit * RecallConstants.passagesPerHit) 字"), "One fact per line, sized for snippets")
         XCTAssertTrue(prompt.contains("Wiki/Projects/项目名/主题.md"), "Work streams get their own pages instead of one hub")
         XCTAssertTrue(prompt.contains("只替换受影响的 ## 小节"), "Edits replace sections, not whole pages")
         let dream = MemoryPrompt.consolidationPrompt(plan: ConsolidationPlan(misfiled: [], changed: ["Daily/2026/09/2026-09-20.md"], neighbours: []), handoff: nil)

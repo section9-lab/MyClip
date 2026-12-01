@@ -189,15 +189,14 @@ final class MemorySearchTests: XCTestCase {
         XCTAssertEqual(page.map(\.id), Array(snapshot.entries.dropFirst().prefix(2).map(\.id)))
     }
 
-    func testLinkedMemoryJoinsResultsBehindTheDirectMatch() async throws {
+    func testLinkedMemoryStaysReachableThroughLinksButIsNotASearchHit() async throws {
         let store = try LibraryStore(root: root)
         let hotel = try writeMemory(title: "Hotel reservation", body: "预订已确认。")
         let trip = try writeMemory(title: "Shanghai trip", body: "住宿：[[\(hotel.uuidString)|酒店]]。")
         let service = await service(store)
         let found = try memories(await call(service, ["query": "Shanghai"]))
-        XCTAssertEqual(ids(found), [trip.uuidString, hotel.uuidString])
-        XCTAssertNil(found[0]["via"])
-        XCTAssertEqual((found[1]["via"] as? [[String: Any]])?.first?["fact"] as? String, "住宿：酒店。")
+        XCTAssertEqual(ids(found), [trip.uuidString], "Links do not expand the result set")
+        XCTAssertEqual(found.first?["links"] as? [String], ["Wiki/\(hotel).md"], "The snippet still names the page it links to")
         let read = try await call(service, ["path": "Wiki/\(trip).md"], name: "memory_get")
         let links = try XCTUnwrap((read["structuredContent"] as? [String: Any])?["links"] as? [[String: Any]])
         XCTAssertEqual((links.first?["links"] as? [[String: Any]])?.first?["page"] as? String, "Wiki/\(hotel).md")

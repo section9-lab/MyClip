@@ -76,7 +76,7 @@ public enum MemoryLint {
         var fenced = false, count = 0
         for line in body.split(separator: "\n") {
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle(); continue }
-            if !fenced && KnowledgeEntry.displayed(line).count > GraphConstants.excerptLimit { count += 1 }
+            if !fenced && KnowledgeEntry.displayed(line).count > RecallConstants.excerptLimit { count += 1 }
         }
         return count
     }

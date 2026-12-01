@@ -88,7 +88,7 @@ extension MemoryLintReport {
         add("handoff/lint-lines#candidate-entities", candidateEntities)
         add("handoff/lint-lines#oversized", oversized)
         add("handoff/lint-lines#hubs", hubs)
-        add("handoff/lint-lines#long-lines", longLines, extra: ["excerptLimit": String(GraphConstants.excerptLimit)])
+        add("handoff/lint-lines#long-lines", longLines, extra: ["excerptLimit": String(RecallConstants.excerptLimit)])
         add("handoff/lint-lines#misfiled", misfiled)
         return result
     }

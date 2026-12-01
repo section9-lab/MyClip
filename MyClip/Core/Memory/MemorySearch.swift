@@ -7,15 +7,6 @@ public enum MemorySearchTimeField: String, Sendable {
     case observed
 }
 
-/// Fixed ranking constants, chosen on the LoCoMo development split (conversations 00–04).
-enum RankingConstants {
-    /// Share of lexical relevance from a page's best passages; the rest is whole-page BM25.
-    static let passageWeight = 0.5
-    /// Passages that count toward a page, each weighted half as much as the one before.
-    static let passageDepth = 3
-    static let passageDecay = 0.5
-}
-
 extension LibraryStore {
     static let archivePrefix = "Wiki/Archives/"
 
@@ -134,35 +125,78 @@ extension LibraryStore {
         return Array(limit.map { page.prefix($0) } ?? page)
     }
 
-    /// Orders full-text candidates: exact title and alias matches first, then lexical relevance.
+    /// Orders full-text candidates: exact title and alias matches first, then the RRF score times recency and importance.
     private func rankLexically(rows: [[String: String]], term: String) throws -> [KnowledgeEntry] {
-        try lexicalCandidates(rows: rows, term: term).sorted(by: RankedMemory.precedes).map(\.entry)
+        try rankedCandidates(rows: rows, term: term).sorted(by: RankedMemory.precedes).map(\.entry)
     }
 
-    /// Scores full-text candidates by a mix of each page's best passages and its whole-page BM25, both normalized to 0...1.
-    /// Passage scores let a long page rank by the paragraphs that answer the question instead of by its overall word counts.
-    func lexicalCandidates(rows: [[String: String]], term: String) throws -> [RankedMemory] {
+    /// Fuses the page and best-passage ranks with reciprocal-rank fusion, then applies recency and importance.
+    /// RRF ignores BM25's engine-specific scale, so the same constants hold across libraries and PostgreSQL-style
+    /// rankers, and a long page can still rank by the paragraph that answers the question.
+    func rankedCandidates(rows: [[String: String]], term: String) throws -> [RankedMemory] {
         let passageBM25 = try database.run("""
             SELECT entry_id, bm25(memory_passage_search,0,0,5,1,1) AS score FROM memory_passage_search WHERE memory_passage_search MATCH ?
             """, [Self.matchExpression(term)])
-        var passages: [String: [Double]] = [:]
-        for row in passageBM25 { if let id = row["entry_id"], let score = row["score"].flatMap(Double.init) { passages[id, default: []].append(-score) } }
-        let passageScores = rows.map { row -> Double in
-            let best = (passages[row["id"] ?? ""] ?? []).sorted(by: >).prefix(RankingConstants.passageDepth)
-            return best.enumerated().reduce(0) { $0 + $1.element * pow(RankingConstants.passageDecay, Double($1.offset)) }
+        var passages: [String: Double] = [:]
+        for row in passageBM25 {
+            guard let id = row["entry_id"], let score = row["score"].flatMap(Double.init) else { continue }
+            passages[id] = max(passages[id] ?? 0, -score)
         }
-        let entryScores = rows.map { -(($0["entry_score"]).flatMap(Double.init) ?? 0) }
-        let passageMax = passageScores.max() ?? 0, entryMax = entryScores.max() ?? 0
-        return try rows.indices.map { index in
-            let passage = passageMax > 0 ? passageScores[index] / passageMax : 0
-            let page = entryMax > 0 ? entryScores[index] / entryMax : 0
-            return RankedMemory(entry: try entry(rows[index]), tier: rows[index]["tier"].flatMap(Int.init) ?? 4,
-                                score: RankingConstants.passageWeight * passage + (1 - RankingConstants.passageWeight) * page)
+        var pages: [String: Double] = [:], updated: [String: Double] = [:]
+        for row in rows {
+            guard let id = row["id"] else { continue }
+            pages[id] = -((row["entry_score"]).flatMap(Double.init) ?? 0)
+            updated[id] = (row["updated_at"]).flatMap(Double.init) ?? 0
         }
+        let pageOrder = rank(pages, updated: updated)
+        let passageOrder = rank(passages, updated: updated)
+        let importance = try pageImportance()
+        return try rows.compactMap { row in
+            guard let id = row["id"], let pageRank = pageOrder[id] else { return nil }
+            let passageRank = passageOrder[id]
+            let rrf = RecallConstants.pageWeight / (RecallConstants.rrfK + Double(pageRank))
+                + (passageRank.map { RecallConstants.passageWeight / (RecallConstants.rrfK + Double($0)) } ?? 0)
+            let entry = try entry(row)
+            let recency = MemoryRanking.recency(path: entry.relativePath, observedAt: entry.observedAt, updatedAt: entry.updatedAt)
+            return RankedMemory(entry: entry, tier: row["tier"].flatMap(Int.init) ?? 4,
+                                score: rrf * Self.queryCoverage(entry: entry, term: term) * recency * MemoryRanking.importance(importance[id])
+            )
+        }
+    }
+
+    /// 1-based ranks; equal relevance falls back to the newer edit and then a stable identifier.
+    private func rank(_ scores: [String: Double], updated: [String: Double]) -> [String: Int] {
+        var order: [String: Int] = [:]
+        for (index, id) in scores.keys.sorted(by: { lhs, rhs in
+            let left = scores[lhs] ?? 0, right = scores[rhs] ?? 0
+            if left != right { return left > right }
+            if updated[lhs] != updated[rhs] { return (updated[lhs] ?? 0) > (updated[rhs] ?? 0) }
+            return lhs < rhs
+        }).enumerated() { order[id] = index + 1 }
+        return order
+    }
+
+    /// Share of query words present in the page; a page that answers both terms outranks one that repeats a single
+    /// term on a shorter body. Bounded 0.5…1, so it sharpens RRF without replacing it.
+    private static func queryCoverage(entry: KnowledgeEntry, term: String) -> Double {
+        let words = MemoryPassage.queryWords(term)
+        guard !words.isEmpty else { return 1 }
+        let text = entry.title + " " + entry.body
+        let matched = words.filter { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }.count
+        return 0.5 + 0.5 * Double(matched) / Double(words.count)
+    }
+
+    /// Highest `<!-- importance: N -->` on any passage of a page; absent entries stay neutral.
+    func pageImportance() throws -> [String: Int] {
+        var result: [String: Int] = [:]
+        for row in try database.run("SELECT entry_id, MAX(importance) AS importance FROM memory_passages WHERE importance IS NOT NULL GROUP BY entry_id") {
+            if let id = row["entry_id"], let value = row["importance"].flatMap(Int.init) { result[id] = value }
+        }
+        return result
     }
 }
 
-/// A memory with its ranking tier (exact title, exact alias, title contains, whole phrase, other) and relevance in 0...1.
+/// A memory with its ranking tier (exact title, exact alias, other) and fused relevance.
 struct RankedMemory {
     let entry: KnowledgeEntry
     var tier: Int

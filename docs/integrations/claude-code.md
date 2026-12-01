@@ -49,10 +49,11 @@ Try these prompts against your own captured work:
 
 > Search MyClip for my recent work on the release checklist. Follow linked memories if the search excerpts do not contain the decision.
 
-The server provides two read-only tools:
+The server provides three read-only tools:
 
 | Tool | Use it for |
 | --- | --- |
+| `memory_recall` | Matching the user's own wording against trigger phrases on the curated root notes; returns at most three compact facts. |
 | `memory_search` | Finding relevant excerpts with a question or keywords. Optional `since`, `until`, and `app` filters narrow the results. |
 | `memory_get` | Reading a returned memory path or `path#heading`, including linked memories, backlinks, and source capture information. |
 

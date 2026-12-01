@@ -133,7 +133,6 @@ final class MemoryLinkGraphTests: XCTestCase {
         let hit = try XCTUnwrap(results(page).first)
         XCTAssertEqual(hit["sourceIDs"] as? [String], [source.uuidString])
         XCTAssertNil(hit["contextSourceIDs"])
-        XCTAssertNil(hit["via"], "Direct matches carry no path")
         XCTAssertTrue((hit["snippet"] as? String)?.hasPrefix("编译失败") == true)
         let document = try await call(service, ["path": path], name: "memory_get")
         XCTAssertNil(document["contextSourceIDs"])
@@ -162,26 +161,16 @@ final class MemoryLinkGraphTests: XCTestCase {
         let index = try await store.readMemory(path: "Memory.md")
         try await store.updateEntry(id: index.id, title: index.title, body: index.body + "\n- [[Wiki/Projects/Shanghai|上海]]\n", expectedRevision: index.revision)
         let (service, _) = await service(store)
-        let page = try await call(service, ["query": "概览"])
-        XCTAssertEqual(paths(page).first, "Wiki/Projects/Shanghai.md")
-        XCTAssertEqual(Set(paths(page)), ["Wiki/Projects/Shanghai.md", "Wiki/Topics/Hotel.md", "Daily/2026/09/2026-09-20.md"],
-                       "Linked memories join the results; the root index and archives do not")
-        let hotel = try XCTUnwrap(results(page).first { $0["path"] as? String == "Wiki/Topics/Hotel.md" })
-        let hop = try XCTUnwrap((hotel["via"] as? [[String: Any]])?.first)
-        XCTAssertEqual(hop["page"] as? String, "Wiki/Projects/Shanghai.md")
-        XCTAssertEqual(hop["section"] as? String, "住宿")
-        XCTAssertEqual(hop["fact"] as? String, "住宿：酒店，已付款。")
-        let daily = try XCTUnwrap(results(page).first { $0["path"] as? String == "Daily/2026/09/2026-09-20.md" })
-        let backlink = try XCTUnwrap((daily["via"] as? [[String: Any]])?.first)
-        XCTAssertEqual(backlink["page"] as? String, "Daily/2026/09/2026-09-20.md", "A backlink's fact line is written on the linking page")
-        XCTAssertEqual(backlink["date"] as? String, "2026-09-20")
-        XCTAssertTrue((daily["snippet"] as? String)?.contains("票据") == true, "A graph-only hit shows the passage that holds the link")
-        let filtered = try await call(service, ["query": "概览", "since": "2027-01-01T00:00:00Z"])
-        XCTAssertTrue(paths(filtered).isEmpty, "Linked memories must pass the same time filter")
+        let page = try await call(service, ["query": "住宿"])
+        XCTAssertEqual(paths(page), ["Wiki/Projects/Shanghai.md"], "Links no longer add linked pages to the results")
+        let shown = try XCTUnwrap(results(page).first?["links"] as? [String])
+        XCTAssertEqual(shown.first, "Wiki/Topics/Hotel.md", "The snippet's link is still handed to memory_get")
+        let filtered = try await call(service, ["query": "住宿", "since": "2027-01-01T00:00:00Z"])
+        XCTAssertTrue(paths(filtered).isEmpty, "Direct matches still obey the time filter")
     }
 
-    func testSecondHopRunsOnlyThroughEntityPages() async throws {
-        // Two episodes share a person; the question names words only one of them contains.
+    func testLinksStayInTheNeighbourhoodButDoNotExpandSearch() async throws {
+        // Two episodes share a person; the second episode uses words the question does not contain.
         try writeMemory(path: "Wiki/People/Maria.md", title: "Maria", body: "## 家庭\n\n- 小时候家里困难，阿姨帮过家里 [[Daily/2023/05/2023-05-02|5/2]]\n- 阿姨们接济过家里 [[Daily/2023/06/2023-06-10|6/10]]")
         try writeMemory(path: "Daily/2023/05/2023-05-02.md", title: "2023-05-02", body: "和 [[Wiki/People/Maria|Maria]] 聊到志愿服务，她的阿姨一直相信做志愿者。")
         try writeMemory(path: "Daily/2023/06/2023-06-10.md", title: "2023-06-10", body: "[[Wiki/People/Maria|Maria]] 说小时候靠外面的帮助渡过难关。")
@@ -189,10 +178,11 @@ final class MemoryLinkGraphTests: XCTestCase {
         let store = try LibraryStore(root: root)
         let hits = try await store.memorySearch(query: "志愿服务", limit: 10)
         let found = hits.map(\.memory.relativePath)
-        XCTAssertTrue(found.contains("Daily/2023/06/2023-06-10.md"), "episode → entity → episode reaches the other session: \(found)")
-        let bridged = try XCTUnwrap(hits.first { $0.memory.relativePath == "Daily/2023/06/2023-06-10.md" })
-        XCTAssertFalse(bridged.via.isEmpty)
-        XCTAssertTrue(bridged.via.contains { $0.page == "Wiki/People/Maria.md" && $0.fact.contains("阿姨们接济") }, "\(bridged.via)")
+        XCTAssertFalse(found.contains("Daily/2023/06/2023-06-10.md"), "A linked episode is not a search hit: \(found)")
+        let maria = try await store.readMemory(path: "Wiki/People/Maria.md")
+        let neighbourhood = try await store.memoryNeighborhood(maria.id)
+        XCTAssertEqual(Set(neighbourhood.links.map(\.page)), ["Daily/2023/05/2023-05-02.md", "Daily/2023/06/2023-06-10.md"],
+                       "The linking fact lines stay reachable through memory_get")
     }
 
     func testSnippetKeepsTheMatchingFactLinesOfALongSection() async throws {
@@ -211,7 +201,7 @@ final class MemoryLinkGraphTests: XCTestCase {
         XCTAssertTrue(hit.links.contains("Daily/2022-10-25.md"), "\(hit.links)")
         XCTAssertEqual(hit.links.contains("Daily/2022-01-02.md"), snippet.contains("day 1 day") || snippet.contains("day 29 day"),
                        "Only links on shown lines are listed: \(hit.links)")
-        XCTAssertLessThanOrEqual(snippet.count, GraphConstants.excerptLimit * GraphConstants.passagesPerHit + GraphConstants.passagesPerHit)
+        XCTAssertLessThanOrEqual(snippet.count, RecallConstants.excerptLimit * RecallConstants.passagesPerHit + RecallConstants.passagesPerHit)
     }
 
     func testCitationsWithTimesBetweenIDsAreReadAndHidden() {
@@ -275,7 +265,7 @@ final class MemoryLinkGraphTests: XCTestCase {
         try writeMemory(path: "Wiki/Archives/snapshot.md", title: "snapshot", body: "旧目录 [[Wiki/Projects/chat-bridge]]。")
         let store = try LibraryStore(root: root)
         let (service, initialize) = await service(store)
-        XCTAssertTrue(initialize.contains("先用 memory_search"), initialize)
+        XCTAssertTrue(initialize.contains("先用 memory_recall"), initialize)
         let section = try await call(service, ["path": target + "#路由"], name: "memory_get")
         XCTAssertEqual(section["content"] as? String, "## 路由\n\n细节一。\n细节二。\n")
         let lines = try await call(service, ["path": target, "from": 5, "lines": 2], name: "memory_get")
@@ -303,7 +293,7 @@ final class MemoryLinkGraphTests: XCTestCase {
         let found = try await migrated.searchMemories(query: "记忆项目")
         XCTAssertTrue(found.map(\.id).contains(target))
         let version = try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite")).run("PRAGMA user_version").first?["user_version"]
-        XCTAssertEqual(version, "17")
+        XCTAssertEqual(version, "18")
         XCTAssertTrue(try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite")).run("SELECT value FROM vault_meta WHERE key='search_rebuild'").isEmpty)
     }
 }

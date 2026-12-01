@@ -73,7 +73,7 @@ public enum MemoryPrompt {
         return PromptLibrary.render("generation/dream-patrol", [
             "reviewPreamble": reviewPreamble,
             "pages": list,
-            "excerptLimit": String(GraphConstants.excerptLimit),
+            "excerptLimit": String(RecallConstants.excerptLimit),
             "reviewRules": reviewRules
         ])
     }

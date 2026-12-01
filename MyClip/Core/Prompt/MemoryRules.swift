@@ -4,7 +4,7 @@ import Foundation
 enum MemoryRules {
     static var writing: String {
         PromptLibrary.render("shared/writing", [
-            "excerptLimitTotal": String(GraphConstants.excerptLimit * GraphConstants.passagesPerHit),
+            "excerptLimitTotal": String(RecallConstants.excerptLimit * RecallConstants.passagesPerHit),
             "maxBodyKB": String(MemoryDocument.maxBodyBytes / 1000),
             "maxBodyWan": String(MemoryDocument.maxBodyBytes / 30_000)
         ])
