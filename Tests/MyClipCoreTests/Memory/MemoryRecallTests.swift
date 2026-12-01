@@ -102,6 +102,23 @@ final class MemoryRecallTests: XCTestCase {
         XCTAssertEqual(MemoryRanking.recency(path: "Wiki/Topics/Note.md", observedAt: nil, updatedAt: start, now: later), 1)
     }
 
+
+    func testMMRKeepsASecondSlotForADifferentSnippet() {
+        let first = memory("A", passage: "alpha beta gamma delta", score: 10)
+        let duplicate = memory("B", passage: "alpha beta gamma delta", score: 9.5)
+        let different = memory("C", passage: "delta epsilon zeta eta", score: 9)
+        let selected = MemoryRanking.diversify([first, duplicate, different], limit: 2)
+        XCTAssertEqual(selected.map(\.memory.title), ["A", "C"], "A near-duplicate yields its slot to a different snippet")
+        XCTAssertEqual(MemoryRanking.diversify([first], limit: 3).count, 1, "The result limit is still respected")
+    }
+
+    private func memory(_ title: String, passage: String, score: Double) -> MemoryHit {
+        let entry = KnowledgeEntry(id: UUID(), kind: .memory, title: title, body: passage, revision: 1, updatedAt: Date(timeIntervalSince1970: 1),
+                                   agent: .codex, sourceIDs: [], fileURL: URL(fileURLWithPath: "/tmp/\(title).md"), relativePath: "Wiki/\(title).md")
+        let text = MemoryPassage(ordinal: 0, text: passage, startOffset: 0, sourceIDs: [], eventTime: nil)
+        return MemoryHit(memory: entry, passages: [text], score: score, via: [], links: [])
+    }
+
     func testOlderLibraryGainsRecallColumnsOnMigration() async throws {
         let store = try LibraryStore(root: root)
         let id = try writeMemory(path: "Memory.md", title: "Memory", body: "<!-- trigger: 发布流程 -->\n- 发布前先跑 benchmark。")

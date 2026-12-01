@@ -46,4 +46,37 @@ enum MemoryRanking {
         let level = min(max(value ?? RecallConstants.importanceNeutral, 1), 10)
         return min(1.25, max(0.8, 1 + Double(level - RecallConstants.importanceNeutral) * 0.05))
     }
+
+    /// Greedy maximal-marginal-relevance ordering. Scores are unchanged; only the order of equally useful results changes.
+    static func diversify(_ hits: [MemoryHit], limit: Int) -> [MemoryHit] {
+        guard hits.count > limit, let best = hits.map(\.score).max(), best > 0 else { return Array(hits.prefix(limit)) }
+        var remaining = hits
+        var selected: [MemoryHit] = []
+        while selected.count < limit && !remaining.isEmpty {
+            let index: Int
+            if selected.isEmpty {
+                index = 0
+            } else {
+                var bestIndex = 0, bestValue = -Double.infinity
+                for (offset, hit) in remaining.enumerated() {
+                    let relevance = hit.score / best
+                    let overlap = selected.map { jaccard(tokens(hit), tokens($0)) }.max() ?? 0
+                    let value = RecallConstants.mmrLambda * relevance - (1 - RecallConstants.mmrLambda) * overlap
+                    if value > bestValue { bestValue = value; bestIndex = offset }
+                }
+                index = bestIndex
+            }
+            selected.append(remaining.remove(at: index))
+        }
+        return selected
+    }
+
+    private static func tokens(_ hit: MemoryHit) -> Set<String> {
+        Set(MemoryPassage.queryWords(hit.passages.map(\.text).joined(separator: " ")))
+    }
+
+    private static func jaccard(_ left: Set<String>, _ right: Set<String>) -> Double {
+        guard !left.isEmpty || !right.isEmpty else { return 0 }
+        return Double(left.intersection(right).count) / Double(left.union(right).count)
+    }
 }
