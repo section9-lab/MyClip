@@ -1,0 +1,109 @@
+import XCTest
+@testable import MyClipCore
+
+@MainActor
+final class MemoryRecallTests: XCTestCase {
+    var root: URL!
+    override func setUp() async throws { root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    @discardableResult
+    private func writeMemory(path: String, title: String, body: String, updatedAt: TimeInterval = 100) throws -> UUID {
+        let id = UUID()
+        let url = root.appendingPathComponent("Memory/\(path)")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try MemoryDocument.encode(id: id, title: title, body: body, revision: 1, agent: .codex, sourceIDs: [], path: path,
+                                  updatedAt: Date(timeIntervalSince1970: updatedAt)).write(to: url, atomically: true, encoding: .utf8)
+        return id
+    }
+
+    private func service(_ store: LibraryStore) async -> MemoryMCP {
+        let service = MemoryMCP(store: store)
+        _ = await service.respond("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}")
+        return service
+    }
+
+    private func call(_ service: MemoryMCP, _ args: [String: Any], name: String) async throws -> [String: Any] {
+        let data = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": name, "arguments": args]])
+        let reply = await service.respond(String(decoding: data, as: UTF8.self))
+        let envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try XCTUnwrap(reply).utf8)) as? [String: Any])
+        return try XCTUnwrap(envelope["result"] as? [String: Any])
+    }
+
+    private func results(_ result: [String: Any]) throws -> [[String: Any]] {
+        XCTAssertEqual(result["isError"] as? Bool, false, "\(result)")
+        return try XCTUnwrap((result["structuredContent"] as? [String: Any])?["results"] as? [[String: Any]])
+    }
+
+    func testRecallAnnotationsAreParsedAndNeverEnterTheSearchIndex() async throws {
+        let store = try LibraryStore(root: root)
+        let id = try writeMemory(path: "Memory.md", title: "Memory",
+                                 body: "# Memory\n\n<!-- trigger: 发布流程, release checklist -->\n- 发布前先跑 benchmark。 <!-- importance: 9 -->")
+        let entry = try await store.readMemory(id)
+        let passage = try XCTUnwrap(MemoryPassage.parse(entry.body, sourceIDs: []).first { $0.text.contains("发布前") })
+        XCTAssertEqual(passage.importance, 9)
+        XCTAssertEqual(passage.triggers, ["发布流程", "release checklist"])
+        XCTAssertFalse(passage.text.contains("trigger"), passage.text)
+        XCTAssertFalse(passage.text.contains("importance"), passage.text)
+        for word in ["trigger", "importance", "release"] {
+            let found = try await store.searchMemories(query: word)
+            XCTAssertFalse(found.contains { $0.id == id }, "Annotation text stays out of the index: \(word)")
+        }
+    }
+
+    func testTriggerRecallMatchesCJKAndLatinButOnlyCuratedRoots() async throws {
+        let store = try LibraryStore(root: root)
+        let memory = try writeMemory(path: "Memory.md", title: "Memory",
+                                     body: "<!-- trigger: 发布流程, release checklist -->\n- 发布前先跑 benchmark。 <!-- importance: 9 -->")
+        try writeMemory(path: "Wiki/Topics/Release.md", title: "Release",
+                        body: "<!-- trigger: 发布流程 -->\n- Wiki 页面的发布说明。")
+        let chinese = try await store.triggerRecall(message: "我们什么时候走发布流程？")
+        XCTAssertEqual(chinese.map(\.memory.id), [memory], "Only the curated root tier is recalled")
+        XCTAssertEqual(chinese.first?.fact.text.trimmingCharacters(in: .whitespacesAndNewlines), "- 发布前先跑 benchmark。")
+        XCTAssertEqual(chinese.first?.importance, 9)
+        let english = try await store.triggerRecall(message: "what is on the release checklist?")
+        XCTAssertEqual(english.map(\.memory.id), [memory], "Latin trigger phrases match whole words")
+        let unrelated = try await store.triggerRecall(message: "完全无关的一句话")
+        XCTAssertTrue(unrelated.isEmpty)
+    }
+
+    func testRecallToolReturnsCompactFactsWithoutAnnotations() async throws {
+        let store = try LibraryStore(root: root)
+        try writeMemory(path: "Now.md", title: "Now",
+                        body: "## 当前项目\n\n<!-- trigger: 发布流程 -->\n- 发布前先跑 benchmark 和 lint。 <!-- importance: 8 -->")
+        let service = await service(store)
+        let found = try results(await call(service, ["message": "发布流程到哪一步了"], name: "memory_recall"))
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?["path"] as? String, "Now.md")
+        XCTAssertEqual(found.first?["trigger"] as? String, "发布流程")
+        XCTAssertEqual(found.first?["importance"] as? Int, 8)
+        XCTAssertEqual(found.first?["fact"] as? String, "- 发布前先跑 benchmark 和 lint。")
+        let rejected = try await call(service, ["message": "发布", "query": "发布"], name: "memory_recall")
+        XCTAssertEqual(rejected["isError"] as? Bool, true, "Unknown arguments are rejected")
+    }
+
+    func testOlderLibraryGainsRecallColumnsOnMigration() async throws {
+        let store = try LibraryStore(root: root)
+        let id = try writeMemory(path: "Memory.md", title: "Memory", body: "<!-- trigger: 发布流程 -->\n- 发布前先跑 benchmark。")
+        _ = try await store.readMemory(id)
+        let database = try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite"))
+        try database.script("""
+            DROP TABLE memory_passages;
+            CREATE TABLE memory_passages (
+                entry_id TEXT NOT NULL, ordinal INTEGER NOT NULL, revision INTEGER NOT NULL, source_ids TEXT NOT NULL,
+                event_start REAL, event_end REAL, start_offset INTEGER NOT NULL, end_offset INTEGER NOT NULL,
+                PRIMARY KEY(entry_id,ordinal)
+            );
+            PRAGMA user_version=17;
+            """)
+        let reopened = try LibraryStore(root: root)
+        _ = try await reopened.readMemory(id)
+        let columns = Set(try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite"))
+            .run("PRAGMA table_info(memory_passages)").compactMap { $0["name"] })
+        XCTAssertTrue(columns.contains("triggers") && columns.contains("importance"), "\(columns)")
+        let version = try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite")).run("PRAGMA user_version").first?["user_version"]
+        XCTAssertEqual(version, "18")
+        let recalled = try await reopened.triggerRecall(message: "发布流程")
+        XCTAssertEqual(recalled.map(\.memory.id), [id], "Rebuilding the derived tables restores the trigger index")
+    }
+}

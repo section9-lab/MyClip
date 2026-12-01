@@ -50,20 +50,30 @@ public struct MemoryPassage: Sendable {
     public var endOffset: Int { startOffset + text.count }
     public let sourceIDs: [UUID]
     public let eventTime: MemoryEventTime?
+    /// Trigger phrases declared in `<!-- trigger: … -->`, lowercased.
+    public var triggers: [String] = []
+    /// `<!-- importance: 1…10 -->` for this passage, nil when absent.
+    public var importance: Int? = nil
 
     static func parse(_ body: String, sourceIDs: [UUID]) -> [MemoryPassage] {
         var passages: [MemoryPassage] = []
         var start: String.Index?, end: String.Index?, event: MemoryEventTime?
         var annotationSeen = false
         var fence: String?
+        var triggers: [String] = [], importance: Int?
         let allowed = Set(sourceIDs)
+        func merge(_ annotation: (triggers: [String], importance: Int?)) {
+            for trigger in annotation.triggers where !triggers.contains(trigger) { triggers.append(trigger) }
+            if let value = annotation.importance { importance = max(importance ?? 0, value) }
+        }
         func flush() {
-            defer { start = nil; end = nil; event = nil; annotationSeen = false }
+            defer { start = nil; end = nil; event = nil; annotationSeen = false; triggers = []; importance = nil }
             guard let start, let end, start < end else { return }
-            let text = String(body[start..<end])
+            let text = Self.blankRecallAnnotations(String(body[start..<end]))
             let sources = Self.explicitSources(in: text).filter { allowed.contains($0) }
             let supportedEvent = event.flatMap { !sources.isEmpty && text.contains($0.evidence) ? $0 : nil }
-            passages.append(MemoryPassage(ordinal: passages.count, text: text, startOffset: body.distance(from: body.startIndex, to: start), sourceIDs: sources, eventTime: supportedEvent))
+            passages.append(MemoryPassage(ordinal: passages.count, text: text, startOffset: body.distance(from: body.startIndex, to: start),
+                                          sourceIDs: sources, eventTime: supportedEvent, triggers: Array(triggers.prefix(12)), importance: importance))
         }
         for line in body.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -86,9 +96,19 @@ public struct MemoryPassage: Sendable {
                 event = ambiguous ? nil : MemoryEventTime(annotation: String(trimmed.dropFirst("<!-- myclip-event ".count).dropLast(" -->".count)))
                 continue
             }
+            // A standalone recall annotation describes the passage that follows; a trailing one describes this line.
+            if trimmed.hasPrefix("<!--"), trimmed.hasSuffix("-->") {
+                let annotation = Self.recallAnnotations(in: trimmed)
+                if annotation.importance != nil || !annotation.triggers.isEmpty {
+                    if start != nil { flush() }
+                    merge(annotation)
+                    continue
+                }
+            }
             if trimmed.hasPrefix("#") { flush() }
             if start == nil { start = line.startIndex }
             end = line.endIndex
+            merge(Self.recallAnnotations(in: String(line)))
             if trimmed.hasPrefix("#") { flush() }
         }
         flush()
@@ -96,6 +116,42 @@ public struct MemoryPassage: Sendable {
             passages = [MemoryPassage(ordinal: 0, text: body, startOffset: 0, sourceIDs: [], eventTime: nil)]
         }
         return passages
+    }
+
+    /// `<!-- trigger: … -->` and `<!-- importance: N -->` values, for ranking only. They never enter the full-text index.
+    static func recallAnnotations(in text: String) -> (triggers: [String], importance: Int?) {
+        var triggers: [String] = [], importance: Int?
+        let triggerExpression = NSRegularExpression.staticPattern(#"<!--\s*trigger:\s*([^>]*?)\s*-->"#)
+        for match in triggerExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range(at: 1), in: text) else { continue }
+            for trigger in Self.parseTriggers(String(text[range])) where !triggers.contains(trigger) { triggers.append(trigger) }
+        }
+        let importanceExpression = NSRegularExpression.staticPattern(#"<!--\s*importance:\s*(\d{1,2})\s*-->"#)
+        for match in importanceExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range(at: 1), in: text), let value = Int(String(text[range])), (1...10).contains(value) else { continue }
+            importance = max(importance ?? 0, value)
+        }
+        return (Array(triggers.prefix(12)), importance)
+    }
+
+    /// Replaces recall annotations with spaces of the same length, so passage offsets still address the original body.
+    static func blankRecallAnnotations(_ text: String) -> String {
+        var result = text
+        let expression = NSRegularExpression.staticPattern(#"<!--\s*(?:trigger|importance):[^>]*?-->"#)
+        for match in expression.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            let width = result[range].count
+            result.replaceSubrange(range, with: String(repeating: " ", count: width))
+        }
+        return result
+    }
+
+    static func parseTriggers(_ text: String) -> [String] {
+        var seen = Set<String>()
+        return text.split(whereSeparator: { ",;，；".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { $0.count >= 2 && $0.count <= 80 && seen.insert($0).inserted }
+            .prefix(12).map { $0 }
     }
 
     /// Screenshot IDs written after a citation label ("来源：截图 `ID`", "sources: ID"), outside code and links.
@@ -177,9 +233,10 @@ extension LibraryStore {
         let passages = MemoryPassage.parse(body, sourceIDs: sourceIDs)
         for passage in passages {
             let sourceJSON = String(decoding: try JSONEncoder().encode(passage.sourceIDs.map(\.uuidString)), as: UTF8.self)
-            try database.run("INSERT INTO memory_passages VALUES(?,?,?,?,?,?,?,?)", [id.uuidString, String(passage.ordinal), String(revision), sourceJSON,
+            let triggersJSON = passage.triggers.isEmpty ? "" : String(decoding: try JSONEncoder().encode(passage.triggers), as: UTF8.self)
+            try database.run("INSERT INTO memory_passages VALUES(?,?,?,?,?,?,?,?,?,?)", [id.uuidString, String(passage.ordinal), String(revision), sourceJSON,
                 passage.eventTime.map { String($0.start.timeIntervalSince1970) }, passage.eventTime.map { String($0.end.timeIntervalSince1970) },
-                String(passage.startOffset), String(passage.endOffset)])
+                String(passage.startOffset), String(passage.endOffset), triggersJSON, passage.importance.map(String.init)])
             try database.run("INSERT INTO memory_passage_search VALUES(?,?,?,?,?)", [id.uuidString, String(passage.ordinal), title, passage.text, Self.tokens(title + " " + passage.text)])
         }
         return passages.map(\.text).joined(separator: "\n\n")

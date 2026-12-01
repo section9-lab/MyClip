@@ -119,6 +119,7 @@ public actor MemoryMCP {
         let accepted: Set<String>
         switch name {
         case "memory_search": accepted = ["query", "since", "until", "app", "limit"]
+        case "memory_recall": accepted = ["message", "limit"]
         case "memory_get": accepted = ["path", "from", "lines"]
         case "board_list": accepted = ["status"]
         case "board_add": accepted = ["title", "project", "status", "path", "evidence"]
@@ -156,11 +157,21 @@ public actor MemoryMCP {
                                            "sourceIDs": cited.map(\.uuidString)]
                 let apps = try await store.sourceApps(cited.isEmpty ? hit.memory.sourceIDs : cited)
                 if !apps.isEmpty { item["apps"] = Array(apps.prefix(3)) }
-                if !hit.via.isEmpty { item["via"] = hit.via.map(Self.hop) }
                 if !hit.links.isEmpty { item["links"] = hit.links }
                 results.append(item)
             }
             value = ["results": results]
+        } else if name == "memory_recall" {
+            guard let message = args["message"] as? String, !message.isEmpty, message.count <= 4_000 else {
+                throw LibraryError.invalidResult("message 必须是用户这次的原话，最多 4000 字。")
+            }
+            let hits = try await store.triggerRecall(message: message, limit: args["limit"] as? Int ?? TriggerRecallConstants.limit)
+            value = ["results": hits.map { hit -> [String: Any] in
+                var item: [String: Any] = ["path": hit.memory.relativePath, "title": hit.memory.title, "fact": hit.fact.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                                           "trigger": hit.trigger, "sourceIDs": hit.fact.sourceIDs.map(\.uuidString)]
+                if let importance = hit.importance { item["importance"] = importance }
+                return item
+            }]
         } else if name == "memory_get" {
             guard let raw = args["path"] as? String, !raw.isEmpty else { throw LibraryError.invalidResult("请提供 path，例如 Wiki/Projects/MyClip.md 或 Wiki/Projects/MyClip.md#当前状态。") }
             let heading = raw.firstIndex(of: "#").map { String(raw[raw.index(after: $0)...]) }
@@ -223,13 +234,6 @@ public actor MemoryMCP {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
-    }
-
-    private static func hop(_ hop: MemoryHop) -> [String: Any] {
-        var result: [String: Any] = ["page": hop.page, "fact": hop.fact]
-        if !hop.section.isEmpty { result["section"] = hop.section }
-        if let date = hop.date { result["date"] = day(date) }
-        return result
     }
 
     private static func edge(_ edge: MemoryEdgeView) -> [String: Any] {
@@ -377,7 +381,7 @@ public actor MemoryMCP {
     }
 
     private var names: [String] { Self.readNames + (writable ? Self.writeNames : []) }
-    private static let readNames = ["memory_search", "memory_get"]
+    private static let readNames = ["memory_recall", "memory_search", "memory_get"]
     private static let writeNames = ["board_list", "board_add", "board_update", "board_delete",
                                      "calendar_list", "calendar_add", "calendar_update", "calendar_delete"]
 }

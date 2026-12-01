@@ -3,7 +3,7 @@ import Foundation
 extension LibraryStore {
     static func prepareDatabase(_ database: SQLiteConnection) throws {
         let version = Int(try database.run("PRAGMA user_version").first?["user_version"] ?? "0") ?? 0
-        guard version <= 17 else { throw LibraryError.database(String(localized: "资料库由更新的 MyClip 创建，请升级应用。")) }
+        guard version <= 18 else { throw LibraryError.database(String(localized: "资料库由更新的 MyClip 创建，请升级应用。")) }
         if version > 0 && version < 10 {
             // Search tables gain anchor text, stemming and resolved link edges; they are rebuilt from entry files below.
             try database.script("DROP TABLE IF EXISTS entry_search; DROP TABLE IF EXISTS memory_passage_search; DROP TABLE IF EXISTS memory_links;")
@@ -50,7 +50,9 @@ extension LibraryStore {
             CREATE TABLE IF NOT EXISTS memory_passages (
                 entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE, ordinal INTEGER NOT NULL,
                 revision INTEGER NOT NULL, source_ids TEXT NOT NULL, event_start REAL, event_end REAL,
-                start_offset INTEGER NOT NULL, end_offset INTEGER NOT NULL, PRIMARY KEY(entry_id,ordinal)
+                start_offset INTEGER NOT NULL, end_offset INTEGER NOT NULL,
+                triggers TEXT NOT NULL DEFAULT '', importance INTEGER,
+                PRIMARY KEY(entry_id,ordinal)
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS memory_passage_search USING fts5(entry_id UNINDEXED, ordinal UNINDEXED, title, body, terms, tokenize='porter unicode61');
             CREATE TABLE IF NOT EXISTS image_text (image_id TEXT PRIMARY KEY REFERENCES images(id), body TEXT NOT NULL);
@@ -182,6 +184,14 @@ extension LibraryStore {
             // Calendar events project dated Memory passages and add manual scheduling on top of them.
             // The tables are part of the base script, so this only advances the marker for older libraries.
             try database.script("PRAGMA user_version=17;")
+        }
+        if version < 18 {
+            // Recall annotations join the passage index: trigger phrases and a 1–10 importance for ranking.
+            let columns = Set(try database.run("PRAGMA table_info(memory_passages)").compactMap { $0["name"] })
+            if !columns.contains("triggers") { try database.script("ALTER TABLE memory_passages ADD COLUMN triggers TEXT NOT NULL DEFAULT '';") }
+            if !columns.contains("importance") { try database.script("ALTER TABLE memory_passages ADD COLUMN importance INTEGER;") }
+            if version > 0 { try database.run("INSERT OR REPLACE INTO vault_meta(key,value) VALUES('search_rebuild','1')") }
+            try database.script("PRAGMA user_version=18;")
         }
         try Self.prepareTaskIngestions(database)
         // Edge text shares the link's rowid, so removing a link (directly or by cascade) removes its searchable text.
