@@ -82,6 +82,26 @@ final class MemoryRecallTests: XCTestCase {
         XCTAssertEqual(rejected["isError"] as? Bool, true, "Unknown arguments are rejected")
     }
 
+
+    func testImportanceMultiplierStaysBoundedAndNeutralWhenAbsent() {
+        XCTAssertEqual(MemoryRanking.importance(nil), 1.0)
+        XCTAssertEqual(MemoryRanking.importance(5), 1.0)
+        XCTAssertLessThan(MemoryRanking.importance(1), 1.0)
+        XCTAssertGreaterThan(MemoryRanking.importance(10), 1.0)
+        XCTAssertEqual(MemoryRanking.importance(99), 1.25, accuracy: 0.0001)
+        XCTAssertEqual(MemoryRanking.importance(-3), 0.8, accuracy: 0.0001)
+    }
+
+    func testDailyRecencyHalvesAfterThirtyDaysAndCuratedFilesStayEvergreen() {
+        let start = ISO8601DateFormatter().date(from: "2026-01-01T00:00:00+08:00")!
+        let daily = "Daily/2026/01/01/2026-01-01-10-note.md"
+        let later = start.addingTimeInterval(365 * 86_400)
+        XCTAssertEqual(MemoryRanking.recency(path: daily, observedAt: nil, updatedAt: start, now: start.addingTimeInterval(30 * 86_400)),
+                       0.5, accuracy: 0.01)
+        XCTAssertEqual(MemoryRanking.recency(path: "Memory.md", observedAt: nil, updatedAt: start, now: later), 1)
+        XCTAssertEqual(MemoryRanking.recency(path: "Wiki/Topics/Note.md", observedAt: nil, updatedAt: start, now: later), 1)
+    }
+
     func testOlderLibraryGainsRecallColumnsOnMigration() async throws {
         let store = try LibraryStore(root: root)
         let id = try writeMemory(path: "Memory.md", title: "Memory", body: "<!-- trigger: 发布流程 -->\n- 发布前先跑 benchmark。")
