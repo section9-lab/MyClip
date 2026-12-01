@@ -34,7 +34,7 @@ codex mcp list
 <blockquote>
 <p>Search MyClip for the project decision I was reviewing yesterday. Read the linked memory if the search excerpt is incomplete.</p>
 </blockquote>
-<p>MyClip exposes two tools:</p>
+<p>MyClip exposes three tools:</p>
 <table>
 <thead>
 <tr>
@@ -43,15 +43,19 @@ codex mcp list
 </tr>
 </thead>
 <tbody><tr>
+<td><code>memory_recall</code></td>
+<td>Matches the user&#39;s own wording against trigger phrases on <code>Memory.md</code>, <code>Profile.md</code>, and <code>Now.md</code>, returning at most three compact facts. Call it with the user message before searching.</td>
+</tr>
+<tr>
 <td><code>memory_search</code></td>
-<td>Searches saved memories with a question or keywords. Optional filters include <code>since</code>, <code>until</code>, and <code>app</code>. Results contain excerpts, memory paths, times, source capture IDs, and linked memories.</td>
+<td>Searches saved memories with a question or keywords. Optional filters include <code>since</code>, <code>until</code>, and <code>app</code>. Results contain excerpts, memory paths, times, source capture IDs, and links to follow.</td>
 </tr>
 <tr>
 <td><code>memory_get</code></td>
 <td>Reads a memory by the returned path, or <code>path#heading</code> for one section. It includes links, backlinks, and source capture information.</td>
 </tr>
 </tbody></table>
-<p>Start with <code>memory_search</code>, then use <code>memory_get</code> when more context is needed. The <code>since</code> lower bound is inclusive and the <code>until</code> upper bound is exclusive; both accept ISO 8601 timestamps. Capture dates describe the evidence and do not guarantee that a fact is still current.</p>
+<p>Start with <code>memory_recall</code> for the user&#39;s own wording, then <code>memory_search</code>, then use <code>memory_get</code> when more context is needed. Linked pages are reached by following <code>links</code> and backlinks rather than automatic expansion. The <code>since</code> lower bound is inclusive and the <code>until</code> upper bound is exclusive; both accept ISO 8601 timestamps. Capture dates describe the evidence and do not guarantee that a fact is still current.</p>
 <h2>When the tools or results are missing</h2>
 <ul>
 <li><strong>Codex is not found during setup:</strong> install the Codex app or CLI, then retry configuration in MyClip Settings.</li>

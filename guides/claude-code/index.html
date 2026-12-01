@@ -36,7 +36,7 @@ claude mcp get myclip
 <blockquote>
 <p>Search MyClip for my recent work on the release checklist. Follow linked memories if the search excerpts do not contain the decision.</p>
 </blockquote>
-<p>The server provides two read-only tools:</p>
+<p>The server provides three read-only tools:</p>
 <table>
 <thead>
 <tr>
@@ -45,6 +45,10 @@ claude mcp get myclip
 </tr>
 </thead>
 <tbody><tr>
+<td><code>memory_recall</code></td>
+<td>Matching the user&#39;s own wording against trigger phrases on the curated root notes; returns at most three compact facts.</td>
+</tr>
+<tr>
 <td><code>memory_search</code></td>
 <td>Finding relevant excerpts with a question or keywords. Optional <code>since</code>, <code>until</code>, and <code>app</code> filters narrow the results.</td>
 </tr>

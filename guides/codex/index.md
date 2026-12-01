@@ -45,14 +45,15 @@ These are example prompts; answers depend on what you have captured and organize
 
 > Search MyClip for the project decision I was reviewing yesterday. Read the linked memory if the search excerpt is incomplete.
 
-MyClip exposes two tools:
+MyClip exposes three tools:
 
 | Tool | What it does |
 | --- | --- |
-| `memory_search` | Searches saved memories with a question or keywords. Optional filters include `since`, `until`, and `app`. Results contain excerpts, memory paths, times, source capture IDs, and linked memories. |
+| `memory_recall` | Matches the user's own wording against trigger phrases on `Memory.md`, `Profile.md`, and `Now.md`, returning at most three compact facts. Call it with the user message before searching. |
+| `memory_search` | Searches saved memories with a question or keywords. Optional filters include `since`, `until`, and `app`. Results contain excerpts, memory paths, times, source capture IDs, and links to follow. |
 | `memory_get` | Reads a memory by the returned path, or `path#heading` for one section. It includes links, backlinks, and source capture information. |
 
-Start with `memory_search`, then use `memory_get` when more context is needed. The `since` lower bound is inclusive and the `until` upper bound is exclusive; both accept ISO 8601 timestamps. Capture dates describe the evidence and do not guarantee that a fact is still current.
+Start with `memory_recall` for the user's own wording, then `memory_search`, then use `memory_get` when more context is needed. Linked pages are reached by following `links` and backlinks rather than automatic expansion. The `since` lower bound is inclusive and the `until` upper bound is exclusive; both accept ISO 8601 timestamps. Capture dates describe the evidence and do not guarantee that a fact is still current.
 
 ## When the tools or results are missing
 
