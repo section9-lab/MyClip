@@ -10,7 +10,7 @@ New screenshots are recognized on your Mac and discarded; only OCR text and sour
 
 ## Guides
 
-- [How to search your screen history on Mac](https://myclip.vibevibe.cc/guides/search-screen-history/index.md): Find a captured screen in MyClip: search its OCR text, filter by app or date, and open the saved text record to check what was recognized.
+- [How to find a screen from your history on Mac](https://myclip.vibevibe.cc/guides/search-screen-history/index.md): Browse MyClip Timeline by app, date, or trigger, then search the Memory notes organized from those captures with Command-F.
 - [Connect MyClip to Codex](https://myclip.vibevibe.cc/guides/codex/index.md): Set up MyClip's local MCP server, check the connection, and search saved notes from Codex.
 - [Connect MyClip to Claude Code](https://myclip.vibevibe.cc/guides/claude-code/index.md): Connect Claude Code to MyClip, then search and read the notes saved on your Mac.
 
