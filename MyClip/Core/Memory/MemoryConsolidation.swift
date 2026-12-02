@@ -250,7 +250,14 @@ extension LibraryStore {
     /// Nothing to read is recorded as done, so an idle hour does not rescan on every tick.
     @discardableResult
     public func enqueueDigestIfDue(agent: ClipAgent, at date: Date = Date(), calendar: Calendar = .current) throws -> ClipJob? {
-        guard try database.run("SELECT id FROM jobs WHERE state IN ('queued','running') LIMIT 1").isEmpty else { return nil }
+        // A running job owns the slot and a queued dream is already this work. A queued batch does not block:
+        // the digest takes the dream slot and is claimed before another capture batch. Otherwise one batch that
+        // keeps timing out would starve calendar and board maintenance forever.
+        guard try database.run("""
+            SELECT id FROM jobs
+            WHERE state='running' OR (state='queued' AND kind='dream')
+            LIMIT 1
+            """).isEmpty else { return nil }
         let last = try database.run("SELECT value FROM vault_meta WHERE key=?", [Self.digestAtKey]).first?["value"]
             .flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
         if let last, date.timeIntervalSince(last) < MemoryDigest.interval { return nil }

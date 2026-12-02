@@ -30,7 +30,7 @@
   },
   {
     "name": "calendar_add",
-    "description": "安排用户在某个日期必须出席的事：会议、外出办事、截止日。按 Memory 页面和支持行做 upsert，重复引用同一行会更新时间而不是新增日程。用户的手动修改或取消不会被覆盖。",
+    "description": "安排用户在某个日期必须出席的事：赶飞机、赶火车、面试、会议、约见、出差、截止日。时间取事件本身写明的日期和时区，不要用聊天或截图时刻。按 Memory 页面和支持行做 upsert，重复引用同一行会更新时间而不是新增日程。用户的手动修改或取消不会被覆盖。",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -91,7 +91,7 @@
   },
   {
     "name": "calendar_update",
-    "description": "修改已有日程：改期、改名，或更正类型和地点。需要 calendar_list 或 calendar_add 返回的 id；只改传入的字段。修改会被固定，Memory 投影不会把它改回去。",
+    "description": "修改已有日程：改期、改名，或更正类型和地点。需要 calendar_list 或 calendar_add 返回的 id；只改传入的字段。修改会被固定，之后的整理不会把它改回去。",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -111,7 +111,7 @@
   },
   {
     "name": "calendar_delete",
-    "description": "取消用户不再需要出席的日程。它会被隐藏并记住，Memory 投影和之后的整理都不会把它带回来。",
+    "description": "取消用户不再需要出席的日程。它会被隐藏并记住，之后的整理不会把它带回来。",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

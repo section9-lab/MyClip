@@ -29,6 +29,25 @@ final class MemoryDigestTests: XCTestCase {
         XCTAssertNil(second, "One digest at a time")
     }
 
+    func testDigestIsNotStarvedByAQueuedBatch() async throws {
+        let store = try LibraryStore(root: root)
+        _ = try await store.snapshot()
+        try await writeDaily(store, day: "2026-11-16", text: "# 2026-11-16\n\n## 周会\n- 15:00 在会议室开周会，需要到场。\n")
+        try await store.recordDigest(at: Date().addingTimeInterval(-MemoryDigest.interval - 60))
+
+        let database = try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite"))
+        let jobID = UUID().uuidString
+        try database.run("""
+            INSERT INTO jobs(id,agent,state,created_at,error,attempts,retry_at,kind)
+            VALUES(?,?,'queued',?,?,?,?, 'batch')
+            """, [jobID, ClipAgent.codex.rawValue, String(Date().timeIntervalSince1970), "timeout", "1",
+                   String(Date().addingTimeInterval(-60).timeIntervalSince1970)])
+
+        let queued = try await store.enqueueDigestIfDue(agent: .codex)
+        XCTAssertNotNil(queued, "A queued batch retry must not starve the digest; the dream slot goes first")
+        XCTAssertEqual(queued?.kind, .dream)
+    }
+
     func testDigestWaitsAnHourAfterTheLastRun() async throws {
         let store = try LibraryStore(root: root)
         _ = try await store.snapshot()

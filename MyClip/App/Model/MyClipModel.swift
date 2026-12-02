@@ -287,8 +287,6 @@ final class MyClipModel: ObservableObject {
     private var lastLibraryVersion: String?
     private var lastTaskVersion: String?
     var lastCalendarVersion: String?
-    var lastCalendarLibraryVersion: String?
-    var lastCalendarSync = Date.distantPast
     private var lastStatisticsVersion: String?
     private var lastTokenVersion: String?
     private var lastTokenRefresh = Date.distantPast

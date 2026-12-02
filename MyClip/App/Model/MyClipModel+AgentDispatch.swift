@@ -802,8 +802,6 @@ extension MyClipModel {
             let changed = digest
                 ? try await store.finishDigest(jobID: job.id, previousRevisions: before)
                 : try await store.finishDream(jobID: job.id, previousRevisions: before)
-            // Dated facts the digest just wrote become calendar events without another agent call.
-            try await store.synchronizeCalendarEvents()
             agents[job.agent]?.phase = .ready
             agents[job.agent]?.detail = digest
                 ? String(localized: "整理完成，更新了 \(changed) 个 Memory 文件")

@@ -39,6 +39,28 @@ final class MCPWriteToolTests: XCTestCase {
         XCTAssertTrue(instructions.contains("board_add"), "A writable session is told what the tools are for")
     }
 
+    func testCalendarAddTakesTheInterviewTimeFromTheInvitation() async throws {
+        let store = try LibraryStore(root: root)
+        let now = try await store.readMemory(path: "Now.md")
+        let fact = "覃栋（MrGrass）邀请加入 Feishu 视频会议，主题：王士恒面试·第1轮，时间：Tue, Nov 10, 4:00 PM - Tue, Nov 10, 5:00 PM (GMT+8)，会议 ID：931 896 646。"
+        try await store.updateEntry(id: now.id, title: now.title, body: "# Now\n\n- \(fact)\n", expectedRevision: now.revision)
+
+        let server = MemoryMCP(store: store, writable: true)
+        try await initialize(server)
+        let arguments = """
+        {"path":"Now.md","evidence":"\(fact)","title":"王士恒面试·第1轮","start":"2026-11-10T16:00:00+08:00","end":"2026-11-10T17:00:00+08:00","kind":"meeting"}
+        """
+        let response = try await call(server, "calendar_add", arguments)
+        XCTAssertTrue(response.contains("\"isError\":false"), response)
+        let events = try await store.calendarEvents()
+        let event = try XCTUnwrap(events.first)
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(event.title, "王士恒面试·第1轮")
+        XCTAssertEqual(event.kind, .meeting)
+        XCTAssertEqual(event.start, try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-10T08:00:00Z")))
+        XCTAssertEqual(event.memoryID, now.id, "The event points back to the Memory page")
+    }
+
     func testCalendarAddReschedulesTheSameLineInsteadOfDuplicating() async throws {
         let store = try LibraryStore(root: root)
         let now = try await store.readMemory(path: "Now.md")
@@ -169,10 +191,6 @@ final class MCPWriteToolTests: XCTestCase {
         XCTAssertTrue(removed.contains("\"isError\":false"), removed)
         let remaining = try await store.calendarEvents()
         XCTAssertTrue(remaining.isEmpty, "A cancelled event leaves the calendar")
-        // The line is still in Memory, so projection must not bring the event back.
-        try await store.synchronizeCalendarEvents()
-        let afterProjection = try await store.calendarEvents()
-        XCTAssertTrue(afterProjection.isEmpty)
     }
 
     func testWriteToolsRejectArgumentsFromAnotherPage() async throws {

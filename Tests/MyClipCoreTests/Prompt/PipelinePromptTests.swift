@@ -66,6 +66,9 @@ final class PipelinePromptTests: XCTestCase {
         XCTAssertTrue(prompt.contains(event.id.uuidString), "Existing events arrive with the prompt")
         XCTAssertTrue(prompt.contains("周会"))
         XCTAssertTrue(prompt.contains("myclip-event"), "It is told not to double-annotate a line it put on the calendar")
+        for commitment in ["赶飞机", "赶火车", "面试", "会议", "不要拿聊天或截图发生的时刻代替"] {
+            XCTAssertTrue(prompt.contains(commitment), commitment)
+        }
     }
 
     func testDiaryPlanRunsASingleDigestTurn() {

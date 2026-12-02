@@ -43,7 +43,7 @@ Memory 仅保存有来源依据的上下文：`Daily/` 记录经过，`Wiki/` �
 
 - 水位线是 `vault_meta.digest_at`，取上次 digest 的开始时间，所以整理期间新写的页面下一轮会读到；每次最多 8 个 Daily 页（`MemoryDigest.scopeLimit`），积压小时数会在之后几轮补齐。
 - digest 复用 dream 的排队位置（`jobs.kind='dream'` 且 `dream_plans.dailies` 非空），所以它不会和 batch 抢同一次运行；夜间 dream（巡检、周汇总）用 `consolidated_at` 自己的基准，两者互不覆盖。
-- 日历有两条写入口，都必须幂等：Memory 里带 `<!-- myclip-event -->` 的段落自动投影（`synchronizeCalendarEvents`），以及 digest 的 `calendar_add`（按“页面 + 原文行”upsert）。所以 prompt 要求：用工具写日程的那一行**不要**再加事件标注。
+- 日历只有一个自动写入口：digest 的 `calendar_add`（按“页面 + 原文行”upsert）。`myclip-event` 只服务 Memory 的时间检索，不再全量投影成日程；屏幕活动时间不是提醒事项，不应该进入日历。
 - 写工具只在 MyClip 自己启动的会话里可用（`--write-tools`）；安装到 Claude Code / Codex / OpenCode 的那份 MCP 仍然只读。
 
 ### 两条管道的形状
@@ -67,15 +67,16 @@ flowchart TB
 
 看板与日历是 digest 的**两条并行分支**：没有先后依赖，各自按内容判断要不要写，各自落库，一次调用失败不影响另一条；看板用 `work_tasks.id`，日历用 `calendar_events.id`，`calendar_events.task_id` 只是可选弱关联，不互相复制内容。
 
-日历还有第三条**工具之外的**写入路径，发生在 digest 结算之后，不要和工具调用混在一起看：
+日历写入只有工具路径：digest 的 `calendar_add`，以及用户手动新建。`myclip-event` 留给 Memory 时间检索，不再参与日历投影；这样浏览记录、聊天发生时间不会被误当成提醒。
 
 ```mermaid
 flowchart LR
-    M["Memory 里带 myclip-event 标注的段落"] -.->|"digest 完成后<br/>synchronizeCalendarEvents"| CE[(calendar_events)]
-    T["calendar_add<br/>path + evidence"] -->|"同一 evidence 命中则更新同一条"| CE
+    M["Memory 里带 myclip-event 的段落"] --> S[(时间检索<br/>memory_passages)]
+    T["calendar_add<br/>path + evidence"] -->|"同一 evidence 命中则更新同一条"| CE[(calendar_events)]
+    U["用户手动新建"] --> CE
 ```
 
-两条路径靠「页面 + 原文行」幂等，所以写工具的 prompt 要求：用 `calendar_add` 写的那一行，正文里不要再加 `myclip-event` 标注。
+`calendar_add` 按「页面 + 原文行」幂等；用户取消过的日程不会被下一次整理复活。
 
 ## 提示词
 

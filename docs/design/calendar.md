@@ -49,23 +49,25 @@ grep -n "MultiDatePicker" -A4 \
 
 ```mermaid
 flowchart LR
-  A[截屏批次] --> B[Agent 整理 Memory]
-  B --> C[段落带 myclip-event<br/>start / end / precision / evidence]
-  C --> D[(memory_passages<br/>event_start / event_end)]
-  D --> E[Calendar 同步器<br/>窗口过滤 + 去重]
-  E --> F[(calendar_events<br/>origin = memory)]
+  A[截屏批次] --> B[Agent 整理 Daily]
+  B --> D[digest 读取 Daily]
+  D --> W[Wiki / Memory.md / Now.md]
+  D -->|calendar_add<br/>path + evidence| F[(calendar_events)]
   U[用户] --> G[新建 / 编辑 / 移除]
   G --> F
   F --> H[Calendar 页面]
   H -->|证据| I[Memory 原文 + 截图]
+  M[myclip-event 时间标注] --> S[(Memory 时间检索)]
 ```
 
 关键原则（对齐 `.impeccable.md`）：
 
 - 每条 AI 日程都能点回 Memory 原文与截图，不凭空生成。
-- 日期/时间只来自 `myclip-event` 注解，**不从标题猜时间**。
+- **只有 `calendar_add` 或用户手动操作会写日历**；`myclip-event` 只服务 Memory 时间检索，不会自动投影成日程。
+- 时间取事件原文写明的日期和时区（如“Tue, Nov 10, 4:00 PM - 5:00 PM (GMT+8)”），**不要用聊天或截图发生的时刻**。
+- 只收“到点需要提醒用户行动”的事：赶飞机/火车、面试、会议、约见、出差、截止日；浏览记录和聊天经过不进日历。
 - 没有明确日期的事件不会出现在日历里（宁缺毋滥）。
-- 用户改过的 AI 日程，后续同步不再覆盖。
+- 用户改过或取消过的 AI 日程，后续整理不再覆盖或复活。
 
 ---
 
@@ -168,49 +170,41 @@ CREATE TABLE IF NOT EXISTS calendar_event_sources (
 - `is_all_day = (precision == "day")`；`end` 沿用 Memory 的**开区间**语义（整天事件的 end 是次日 00:00）。
 - 时区：存绝对时间；展示用当前时区。`myclip-event` 的偏移已在解析时保留。
 
-### 4.1 同步算法（幂等）
+### 4.1 写入算法（幂等）
 
 ```
-synchronizeCalendarEvents(now):
-  1. 选 memory_passages 中 event_start IS NOT NULL
-     且 event_end >= 今天 00:00
-     且 event_start <= now + 365 天
-  2. 按 entry_id 读 Memory 正文（走 MemoryReadCache），
-     用 start_offset..<end_offset 切片
-  3. title = 去掉注释/列表符/Markdown 后的首行，截 120 字；空则用 Memory 标题
-     evidence = 切片原文，截 1200 字
-  4. identity = sha256("memory\n" + entryID + "\n" + evidence)
-  5. INSERT INTO calendar_events ... ON CONFLICT(identity) DO UPDATE
-       SET start_at/end_at/title/evidence = ...
-       WHERE calendar_events.origin='memory'
-         AND calendar_events.edited_at IS NULL
-         AND calendar_events.state='scheduled'
+calendar_add(path, evidence, start, end, kind, ...):
+  1. path 必须是已存在的 Memory 页面，evidence 必须是页面中的原文行
+  2. start/end 取事件本身写明的日期和时区；只写尚未结束的事件
+  3. 按 memory_id + evidence 查找已有日程：
+     - evidence 完全命中 → 更新同一条
+     - 旧 evidence 已不在页面中，且开始时间相差 ≤ 36 小时 → 视为改写，更新同一条
+     - 否则新建一条
+  4. 用户编辑过（edited_at）或取消过（state=dismissed）的日程保持不变
 ```
 
-- **只在"未结束"时自动导入**（`event_end >= 今天 00:00`）：日历是排期工具，不把一个月前的历史事实塞进来；已经导入的事件不会因时间过去而消失。
-- **去重键用 `memoryID + evidence`**：AI 修正日期时更新同一条，不产生重复；同一段被重复写入也只保留一条。
-- **不删除**：v1 同步只增改、不清理。AI 删掉注解后旧事件仍保留，由用户移除（后续可加 `last_seen` 两轮未出现再软删除）。
+- **日历是提醒面，不是时间线**：屏幕浏览、聊天发生时刻不进日历，即使它们带有 `myclip-event`。
+- **只收未结束的事件**：日历不补历史；已经写入的事件不会因为时间过去而消失。
+- **幂等键是 `memoryID + evidence`**：同一事实被重复整理只更新一条；AI 改期时不会产生重复。
 - 触发时机：
-  - Calendar 页首次出现（`task`）
-  - 每次 Memory 批处理完成后（`refresh` 的 calendar token 变化）
-  - 用户点"刷新"或切回页面
+  - digest 整理 Daily 时调用 `calendar_add`
+  - 用户手动新建/编辑/取消
+  - Calendar 页读取 `calendar_events`（不触发任何投影）
 
-### 4.2 AI 事件从哪来（不用改 Agent 协议）
+### 4.2 AI 事件从哪来
 
-Memory 规则已经要求：
-
-> `<!-- myclip-event {"start":"…","end":"…","precision":"range","evidence":"…"} -->`
-
-所以 v1 **不需要新的 tasks/events JSON**，现有 Agent 输出直接可用。
-
-可选增强（建议 Phase 2）：给注解加**可选** `kind`，老 Agent 不填也不报错（`JSONDecoder` 忽略未知字段）：
+AI 日程只来自 digest 的 `calendar_add` 工具调用，不再从 `myclip-event` 注解投影。整理提示要求 Agent 在 Daily 中发现“到点必须行动”的事实时调用：
 
 ```json
-<!-- myclip-event {"start":"2026-11-15T09:00:00+08:00","end":"2026-11-15T10:00:00+08:00",
-                   "precision":"range","kind":"meeting","evidence":"11月15日上午9点产品评审"} -->
+{"path":"Daily/2026/11/10/2026-11-10-16-微信 Feishu 会议.md",
+ "evidence":"覃栋邀请加入 Feishu 视频会议，主题：王士恒面试·第1轮，时间：Tue, Nov 10, 4:00 PM - Tue, Nov 10, 5:00 PM (GMT+8)",
+ "title":"王士恒面试·第1轮",
+ "start":"2026-11-10T16:00:00+08:00",
+ "end":"2026-11-10T17:00:00+08:00",
+ "kind":"meeting"}
 ```
 
-规则里加一句："`kind` 可选，只能是 meeting / travel / deadline / other；只按原文明确语义标注，不猜测。" UI 缺省按 `other` 显示。
+`myclip-event` 仍由 Memory 写入规则生成，但只用于 `memory_search` 的时间过滤和 Memory 时间线，不参与日历。
 
 ### 4.3 用户操作
 

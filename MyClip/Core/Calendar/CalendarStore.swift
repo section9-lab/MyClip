@@ -1,33 +1,6 @@
 import Foundation
 
 extension LibraryStore {
-    /// Project dated Memory passages into calendar events. Only events that have not ended yet are imported:
-    /// the calendar is a scheduling surface, not a second history view. Writes are idempotent per occurrence.
-    @discardableResult
-    public func synchronizeCalendarEvents(now: Date = Date(), calendar: Calendar = .current) throws -> Int {
-        let today = calendar.startOfDay(for: now)
-        guard let horizon = calendar.date(byAdding: .day, value: 365, to: today) else { return 0 }
-        let rows = try database.run("""
-            SELECT DISTINCT entry_id FROM memory_passages
-            WHERE event_start IS NOT NULL AND event_end IS NOT NULL AND event_end >= ? AND event_start <= ?
-            """, [String(today.timeIntervalSince1970), String(horizon.timeIntervalSince1970)])
-        var changed = 0
-        for row in rows {
-            guard let id = row["entry_id"].flatMap(UUID.init(uuidString:)),
-                  let memory = try? readMemory(id) else { continue }
-            for passage in MemoryPassage.parse(memory.body, sourceIDs: memory.sourceIDs) {
-                guard let time = passage.eventTime, time.end >= today, time.start <= horizon else { continue }
-                let evidence = String(passage.text.prefix(1200)).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !evidence.isEmpty else { continue }
-                let title = Self.calendarTitle(from: passage.text, fallback: memory.title)
-                if try upsertMemoryCalendarEvent(memory: memory, title: title, evidence: evidence, time: time, at: now) {
-                    changed += 1
-                }
-            }
-        }
-        return changed
-    }
-
     public func calendarEvents() throws -> [CalendarEvent] {
         try database.run("""
             SELECT c.*, f.path AS memory_path FROM calendar_events c
@@ -62,46 +35,13 @@ extension LibraryStore {
                    fields.isAllDay ? "1" : "0", String(date.timeIntervalSince1970), String(date.timeIntervalSince1970), id.uuidString])
     }
 
-    /// Removing an AI event keeps a dismissal marker, so the next synchronization does not bring it back.
+    /// Removing an AI event keeps a dismissal marker, so a later calendar_add for the same phrase stays hidden.
     public func dismissCalendarEvent(_ id: UUID, at date: Date = Date()) throws {
         guard try database.run("SELECT id FROM calendar_events WHERE id=?", [id.uuidString]).first != nil else {
             throw LibraryError.invalidResult(String(localized: "日程不存在。"))
         }
         try database.run("UPDATE calendar_events SET state='dismissed',updated_at=? WHERE id=?",
                          [String(date.timeIntervalSince1970), id.uuidString])
-    }
-
-    private func upsertMemoryCalendarEvent(memory: KnowledgeEntry, title: String, evidence: String,
-                                           time: MemoryEventTime, at date: Date) throws -> Bool {
-        let isAllDay = time.precision == "day"
-        let candidates = try database.run("""
-            SELECT c.*, f.path AS memory_path FROM calendar_events c
-            LEFT JOIN memory_files f ON f.id = c.memory_id
-            WHERE c.origin = 'memory' AND c.memory_id = ?
-            """, [memory.id.uuidString]).compactMap(calendarEvent)
-        // A passage keeps its verbatim text across title/date edits, so evidence identifies the occurrence first.
-        // The nearest start within 36 hours covers an agent rewriting the line, but only when the candidate's old
-        // evidence no longer appears in the page. Otherwise a page with several dated facts would collapse into one.
-        let stale = candidates.filter { !MemoryPassage.evidenceSupports($0.evidence, in: memory.body) }
-        let match = candidates.first { $0.evidence == evidence }
-            ?? stale.min { abs($0.start.timeIntervalSince(time.start)) < abs($1.start.timeIntervalSince(time.start)) }
-        if let match, match.evidence == evidence || abs(match.start.timeIntervalSince(time.start)) <= 36 * 3600 {
-            guard match.state == .scheduled, !match.edited else { return false }
-            guard match.title != title || match.start != time.start || match.end != time.end
-                    || match.isAllDay != isAllDay || match.evidence != evidence else { return false }
-            try database.run("""
-                UPDATE calendar_events SET title=?,start_at=?,end_at=?,is_all_day=?,evidence=?,updated_at=? WHERE id=?
-                """, [title, String(time.start.timeIntervalSince1970), String(time.end.timeIntervalSince1970),
-                       isAllDay ? "1" : "0", evidence, String(date.timeIntervalSince1970), match.id.uuidString])
-            return true
-        }
-        try database.run("""
-            INSERT INTO calendar_events(id,title,notes,location,project,kind,start_at,end_at,is_all_day,state,origin,evidence,memory_id,edited_at,created_at,updated_at)
-            VALUES(?,?,'','','','other',?,?,?,'scheduled','memory',?,?,NULL,?,?)
-            """, [UUID().uuidString, title, String(time.start.timeIntervalSince1970), String(time.end.timeIntervalSince1970),
-                   isAllDay ? "1" : "0", evidence, memory.id.uuidString,
-                   String(date.timeIntervalSince1970), String(date.timeIntervalSince1970)])
-        return true
     }
 
     /// One scheduled event by id, so an agent can update or remove exactly the event it listed.
