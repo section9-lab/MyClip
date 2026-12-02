@@ -71,7 +71,7 @@ public struct MemoryPassage: Sendable {
             guard let start, let end, start < end else { return }
             let text = Self.blankRecallAnnotations(String(body[start..<end]))
             let sources = Self.explicitSources(in: text).filter { allowed.contains($0) }
-            let supportedEvent = event.flatMap { !sources.isEmpty && text.contains($0.evidence) ? $0 : nil }
+            let supportedEvent = event.flatMap { !sources.isEmpty && Self.evidenceSupports($0.evidence, in: text) ? $0 : nil }
             passages.append(MemoryPassage(ordinal: passages.count, text: text, startOffset: body.distance(from: body.startIndex, to: start),
                                           sourceIDs: sources, eventTime: supportedEvent, triggers: Array(triggers.prefix(12)), importance: importance))
         }
@@ -105,11 +105,13 @@ public struct MemoryPassage: Sendable {
                     continue
                 }
             }
-            if trimmed.hasPrefix("#") { flush() }
+            // An event annotation placed immediately before a heading describes the section that follows.
+            // Keep the heading and its body together so the evidence check runs against the supporting lines.
+            if trimmed.hasPrefix("#"), start != nil || event == nil { flush() }
             if start == nil { start = line.startIndex }
             end = line.endIndex
             merge(Self.recallAnnotations(in: String(line)))
-            if trimmed.hasPrefix("#") { flush() }
+            if trimmed.hasPrefix("#"), event == nil { flush() }
         }
         flush()
         if passages.isEmpty && !body.isEmpty {
@@ -144,6 +146,49 @@ public struct MemoryPassage: Sendable {
             result.replaceSubrange(range, with: String(repeating: " ", count: width))
         }
         return result
+    }
+
+    /// An annotation's evidence must be traceable to the passage. Writers sometimes record a
+    /// range ("16:25:09–16:25:50+08:00") while the passage keeps the endpoints separate, so
+    /// compare a normalized form and accept a range when both endpoints appear. Evidence that
+    /// cannot be found still rejects the annotation, so a misplaced comment cannot invent a time.
+    static func evidenceSupports(_ evidence: String, in text: String) -> Bool {
+        let normalizedEvidence = normalizeEvidence(evidence)
+        let normalizedText = normalizeEvidence(text)
+        guard !normalizedEvidence.isEmpty else { return false }
+        if normalizedText.contains(normalizedEvidence) { return true }
+        let endpoints = evidenceRangeEndpoints(evidence).map(normalizeEvidence)
+        guard endpoints.count >= 2 else { return false }
+        return endpoints.allSatisfy { !$0.isEmpty && normalizedText.contains($0) }
+    }
+
+    private static func normalizeEvidence(_ value: String) -> String {
+        let folded = value.folding(options: [.widthInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        let dashes = folded.map { character -> Character in
+            switch character {
+            case "–", "—", "－", "~", "～": return "-"
+            default: return character
+            }
+        }
+        return String(dashes).filter { !$0.isWhitespace }
+    }
+
+    /// Endpoints of a time or date range, so evidence such as "10:00–11:00" can match a
+    /// passage that writes "10:00" and "11:00" in separate sentences.
+    private static func evidenceRangeEndpoints(_ evidence: String) -> [String] {
+        let patterns = [
+            #"(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:[–—~～至到-])\s*(\d{1,2}:\d{2}(?::\d{2})?)"#,
+            #"(\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?)\s*(?:[–—~～至到-])\s*(\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?)"#,
+            #"(\d{1,2}月\d{1,2}日)\s*(?:[–—~～至到-])\s*(\d{1,2}月\d{1,2}日)"#
+        ]
+        for pattern in patterns {
+            let expression = NSRegularExpression.staticPattern(pattern)
+            for match in expression.matches(in: evidence, range: NSRange(evidence.startIndex..., in: evidence)) {
+                let parts = [1, 2].compactMap { Range(match.range(at: $0), in: evidence).map { String(evidence[$0]) } }
+                if parts.count == 2 { return parts }
+            }
+        }
+        return []
     }
 
     static func parseTriggers(_ text: String) -> [String] {

@@ -137,7 +137,7 @@ final class MemoryRecallTests: XCTestCase {
             .run("PRAGMA table_info(memory_passages)").compactMap { $0["name"] })
         XCTAssertTrue(columns.contains("triggers") && columns.contains("importance"), "\(columns)")
         let version = try SQLiteConnection(url: root.appendingPathComponent("Library.sqlite")).run("PRAGMA user_version").first?["user_version"]
-        XCTAssertEqual(version, "18")
+        XCTAssertEqual(version, "19")
         let recalled = try await reopened.triggerRecall(message: "发布流程")
         XCTAssertEqual(recalled.map(\.memory.id), [id], "Rebuilding the derived tables restores the trigger index")
     }

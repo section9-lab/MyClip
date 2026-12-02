@@ -80,9 +80,11 @@ extension LibraryStore {
             WHERE c.origin = 'memory' AND c.memory_id = ?
             """, [memory.id.uuidString]).compactMap(calendarEvent)
         // A passage keeps its verbatim text across title/date edits, so evidence identifies the occurrence first.
-        // The nearest start within 36 hours covers an agent rewriting the line while the event stays the same day.
+        // The nearest start within 36 hours covers an agent rewriting the line, but only when the candidate's old
+        // evidence no longer appears in the page. Otherwise a page with several dated facts would collapse into one.
+        let stale = candidates.filter { !MemoryPassage.evidenceSupports($0.evidence, in: memory.body) }
         let match = candidates.first { $0.evidence == evidence }
-            ?? candidates.min { abs($0.start.timeIntervalSince(time.start)) < abs($1.start.timeIntervalSince(time.start)) }
+            ?? stale.min { abs($0.start.timeIntervalSince(time.start)) < abs($1.start.timeIntervalSince(time.start)) }
         if let match, match.evidence == evidence || abs(match.start.timeIntervalSince(time.start)) <= 36 * 3600 {
             guard match.state == .scheduled, !match.edited else { return false }
             guard match.title != title || match.start != time.start || match.end != time.end
@@ -146,8 +148,9 @@ extension LibraryStore {
             LEFT JOIN memory_files f ON f.id = c.memory_id
             WHERE c.origin = 'memory' AND c.memory_id = ?
             """, [memory.id.uuidString]).compactMap(calendarEvent)
+        let stale = candidates.filter { !MemoryPassage.evidenceSupports($0.evidence, in: memory.body) }
         let match = candidates.first { $0.evidence == quote }
-            ?? candidates.min { abs($0.start.timeIntervalSince(fields.start)) < abs($1.start.timeIntervalSince(fields.start)) }
+            ?? stale.min { abs($0.start.timeIntervalSince(fields.start)) < abs($1.start.timeIntervalSince(fields.start)) }
         if let match, match.evidence == quote || abs(match.start.timeIntervalSince(fields.start)) <= 36 * 3600 {
             guard match.state == .scheduled, !match.edited else { return match.id }
             try database.run("""

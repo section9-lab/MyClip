@@ -3,7 +3,7 @@ import Foundation
 extension LibraryStore {
     static func prepareDatabase(_ database: SQLiteConnection) throws {
         let version = Int(try database.run("PRAGMA user_version").first?["user_version"] ?? "0") ?? 0
-        guard version <= 18 else { throw LibraryError.database(String(localized: "资料库由更新的 MyClip 创建，请升级应用。")) }
+        guard version <= 19 else { throw LibraryError.database(String(localized: "资料库由更新的 MyClip 创建，请升级应用。")) }
         if version > 0 && version < 10 {
             // Search tables gain anchor text, stemming and resolved link edges; they are rebuilt from entry files below.
             try database.script("DROP TABLE IF EXISTS entry_search; DROP TABLE IF EXISTS memory_passage_search; DROP TABLE IF EXISTS memory_links;")
@@ -192,6 +192,12 @@ extension LibraryStore {
             if !columns.contains("importance") { try database.script("ALTER TABLE memory_passages ADD COLUMN importance INTEGER;") }
             if version > 0 { try database.run("INSERT OR REPLACE INTO vault_meta(key,value) VALUES('search_rebuild','1')") }
             try database.script("PRAGMA user_version=18;")
+        }
+        if version < 19 {
+            // Passage parsing keeps an event annotation attached to the heading and body that follow it.
+            // Existing libraries must re-read their Markdown to rebuild the derived event columns.
+            if version > 0 { try database.run("INSERT OR REPLACE INTO vault_meta(key,value) VALUES('search_rebuild','1')") }
+            try database.script("PRAGMA user_version=19;")
         }
         try Self.prepareTaskIngestions(database)
         // Edge text shares the link's rowid, so removing a link (directly or by cascade) removes its searchable text.

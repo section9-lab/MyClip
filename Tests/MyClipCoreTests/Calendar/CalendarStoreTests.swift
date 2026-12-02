@@ -160,6 +160,57 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(LibraryStore.calendarTitle(from: "", fallback: "备份"), "备份")
     }
 
+    func testRangeEvidenceWithSeparatedEndpointsBecomesEvent() async throws {
+        let store = try LibraryStore(root: root)
+        let source = try await capture(in: store)
+        let annotation = #"<!-- myclip-event {"start":"2026-11-17T16:25:09+08:00","end":"2026-11-17T16:25:50+08:00","precision":"range","evidence":"16:25:09–16:25:50+08:00"} -->"#
+        let body = annotation + "\n## 客户电话\n- 16:25:09+08:00 开始。\n- 16:25:50+08:00 结束。\n来源：截图 `\(source.id.uuidString)`"
+        _ = try await store.saveEntry(id: UUID(), kind: .memory, title: "客户电话", body: body, revision: 1, agent: .codex,
+                                      sourceIDs: [source.id], updatedAt: now)
+
+        let changed = try await store.synchronizeCalendarEvents(now: now, calendar: calendar)
+        XCTAssertEqual(changed, 1, "A range whose endpoints appear separately still supports the event")
+        let events = try await store.calendarEvents()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.start, date("2026-11-17T08:25:09Z"))
+    }
+
+    func testUnrelatedEvidenceStillRejectsTheEvent() async throws {
+        let store = try LibraryStore(root: root)
+        let source = try await capture(in: store)
+        let annotation = #"<!-- myclip-event {"start":"2026-11-17T10:00:00+08:00","end":"2026-11-17T11:00:00+08:00","precision":"range","evidence":"10:00–11:00"} -->"#
+        let body = annotation + "\n## 客户电话\n- 另一通电话已经在昨天结束。\n来源：截图 `\(source.id.uuidString)`"
+        _ = try await store.saveEntry(id: UUID(), kind: .memory, title: "客户电话", body: body, revision: 1, agent: .codex,
+                                      sourceIDs: [source.id], updatedAt: now)
+
+        let changed = try await store.synchronizeCalendarEvents(now: now, calendar: calendar)
+        XCTAssertEqual(changed, 0, "Evidence that is not in the passage must not invent an event")
+        let events = try await store.calendarEvents()
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testMultipleEventsInOneMemoryStaySeparate() async throws {
+        let store = try LibraryStore(root: root)
+        let source = try await capture(in: store)
+        let first = #"<!-- myclip-event {"start":"2026-11-17T10:00:00+08:00","end":"2026-11-17T11:00:00+08:00","precision":"range","evidence":"10:00–11:00"} -->"#
+        let second = #"<!-- myclip-event {"start":"2026-11-17T12:00:00+08:00","end":"2026-11-17T13:00:00+08:00","precision":"range","evidence":"12:00–13:00"} -->"#
+        let body = first + "\n- 10:00 客户电话开始，11:00 结束。来源：截图 `\(source.id.uuidString)`\n"
+            + second + "\n- 12:00 项目会议开始，13:00 结束。来源：截图 `\(source.id.uuidString)`"
+        _ = try await store.saveEntry(id: UUID(), kind: .memory, title: "客户电话", body: body, revision: 1, agent: .codex,
+                                      sourceIDs: [source.id], updatedAt: now)
+
+        let changed = try await store.synchronizeCalendarEvents(now: now, calendar: calendar)
+        XCTAssertEqual(changed, 2)
+        let events = try await store.calendarEvents()
+        XCTAssertEqual(events.count, 2, "Two dated passages in one page must stay two events")
+        XCTAssertEqual(events.map(\.start).sorted(), [date("2026-11-17T02:00:00Z"), date("2026-11-17T04:00:00Z")])
+
+        let replay = try await store.synchronizeCalendarEvents(now: now, calendar: calendar)
+        XCTAssertEqual(replay, 0, "A second sync must not duplicate or merge the two events")
+        let replayed = try await store.calendarEvents()
+        XCTAssertEqual(replayed.count, 2)
+    }
+
     // MARK: - Helpers
 
     private func date(_ text: String) -> Date {
