@@ -334,7 +334,8 @@ final class CloudSyncChecks {
         let first = try await engine.sync(.notion)
         let topic = store.root.appendingPathComponent("Memory/Wiki/Topic.md")
         let original = try String(contentsOf: topic, encoding: .utf8)
-        try "---\nid: invalid\n---\nBad data".write(to: topic, atomically: true, encoding: .utf8)
+        // A bad ID is now repaired during import, so use an empty body to keep a genuinely invalid page.
+        try "---\nid: invalid\n---\n".write(to: topic, atomically: true, encoding: .utf8)
         let before = await transport.allRequests().count
         _ = try await expectCloudError { _ = try await engine.sync(.notion) }
         let after = await transport.allRequests().count
