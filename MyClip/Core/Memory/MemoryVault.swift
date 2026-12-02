@@ -215,20 +215,23 @@ extension LibraryStore {
     private func importPlainMarkdownFiles() throws {
         for (path, url) in try MemoryLayout.markdownFiles(in: root.appendingPathComponent("Memory")) {
             let text = try memoryReadCache.text(at: url)
-            if text.hasPrefix("---\n"), let boundary = text.range(of: "\n---\n"),
-               text[..<boundary.lowerBound].split(separator: "\n").contains(where: { $0.hasPrefix("id:") }) { continue }
+            // A usable identity means the file is already indexed under that ID. A missing or placeholder ID is
+            // imported below; treating any `id:` line as authoritative leaves agent-written files permanently invalid.
+            if Self.frontMatterID(in: text) != nil { continue }
             let row = try database.run("SELECT e.path FROM entries e JOIN memory_files f ON f.id=e.id WHERE f.path=?", [path]).first
             let previous = try row?["path"].map { try MemoryDocument(String(contentsOf: root.appendingPathComponent($0), encoding: .utf8)) }
             let heading = text.split(separator: "\n").first { $0.hasPrefix("# ") }.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
             let title = heading.flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
             let normalized: String
             if text.hasPrefix("---\n") {
-                // Ordinary front matter on a new note has no MyClip identity yet.
-                // Existing identities must never be silently replaced or repaired.
-                guard previous == nil else { continue }
+                // Ordinary front matter on a new note has no MyClip identity yet, and an agent may write a
+                // placeholder value. Keep the identity already indexed at this path when there is one; otherwise
+                // mint a new one. Broken `id:` lines are removed so they cannot override the assigned identity.
+                let identity = previous?.id ?? UUID()
                 let encodedTitle = String(decoding: try JSONEncoder().encode(title), as: UTF8.self)
+                let identified = Self.removingFrontMatterID(from: text)
                 let imported: MemoryDocument
-                do { imported = try MemoryDocument.accepted("---\nid: \(UUID())\nrevision: 1\nagent: codex\ntitle: \(encodedTitle)\n" + text.dropFirst(4)) }
+                do { imported = try MemoryDocument.accepted("---\nid: \(identity)\nrevision: 1\nagent: codex\ntitle: \(encodedTitle)\n" + identified.dropFirst(4)) }
                 catch LibraryError.invalidResult { continue }  // reported by the scan instead
                 normalized = try MemoryDocument.encode(id: imported.id, title: imported.title, body: imported.body, revision: imported.revision,
                     agent: imported.agent, sourceIDs: imported.sourceIDs, path: path, extraMetadata: imported.extraMetadata,
@@ -241,6 +244,28 @@ extension LibraryStore {
             guard (try? MemoryDocument.accepted(normalized)) != nil else { continue }  // reported by the scan instead
             try normalized.write(to: url, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// The identity a file already claims, when its final top-level `id:` line is a real UUID. A placeholder
+    /// such as `id: PLACEHOLDER` is deliberately treated as absent so the importer can replace it.
+    private static func frontMatterID(in text: String) -> UUID? {
+        guard text.hasPrefix("---\n"), let boundary = text.range(of: "\n---\n") else { return nil }
+        let start = text.index(text.startIndex, offsetBy: 4)
+        let idLine = text[start..<boundary.lowerBound]
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .last { $0.hasPrefix("id:") }
+        return idLine.flatMap { memoryID(in: String($0)) }
+    }
+
+    /// Drops top-level `id:` lines before the importer prepends the assigned identity. The parser lets the
+    /// last value win, so leaving an invalid line behind would keep the file broken.
+    private static func removingFrontMatterID(from text: String) -> String {
+        guard text.hasPrefix("---\n"), let boundary = text.range(of: "\n---\n") else { return text }
+        let start = text.index(text.startIndex, offsetBy: 4)
+        let lines = text[start..<boundary.lowerBound]
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("id:") }
+        return "---\n" + lines.joined(separator: "\n") + text[boundary.lowerBound...]
     }
 
     func removeMemoryIndex(_ id: String) throws {
@@ -296,7 +321,11 @@ public struct MemoryDocument {
             if !known.contains(currentKey) { extras.append(String(line)) }
         }
         func unquote(_ value: String) -> String { (try? JSONDecoder().decode(String.self, from: Data(value.utf8))) ?? value.trimmingCharacters(in: CharacterSet(charactersIn: "'\"")) }
-        guard let id = fields["id"].flatMap({ UUID(uuidString: unquote($0)) }), let revision = fields["revision"].flatMap(Int.init), revision > 0, revision < 1_000_000,
+        guard let rawID = fields["id"] else { throw LibraryError.invalidResult(String(localized: "Memory 元信息不完整。")) }
+        guard let id = UUID(uuidString: unquote(rawID)) else {
+            throw LibraryError.invalidResult(String(localized: "Memory ID 无效：\(rawID)"))
+        }
+        guard let revision = fields["revision"].flatMap(Int.init), revision > 0, revision < 1_000_000,
               let rawTitle = fields["title"], !rawTitle.isEmpty else { throw LibraryError.invalidResult(String(localized: "Memory 元信息不完整。")) }
         self.id = id
         self.revision = revision

@@ -30,6 +30,65 @@ final class MemoryLayoutTests: XCTestCase {
         XCTAssertTrue(current.body.contains("通过 Bash 修改"))
     }
 
+    func testPlaceholderMemoryIDIsReplacedOnImportWithoutLosingSources() async throws {
+        let store = try LibraryStore(root: root)
+        _ = try await store.snapshot()
+        let source = UUID()
+        let path = "Daily/2026/11/10/2026-11-10-20-Safari DeepSeek 访问.md"
+        let file = root.appendingPathComponent("Memory/\(path)")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let placeholder = """
+        ---
+        id: PLACEHOLDER
+        kind: memory
+        type: daily
+        title: "Safari DeepSeek 访问"
+        revision: 1
+        agent: opencode
+        updated_at: 2026-12-02T06:34:01Z
+        observed_at: 2026-11-10T20:15:02Z
+        source_ids: [\(source.uuidString)]
+        ---
+        # Safari DeepSeek 访问
+
+        访问 DeepSeek 网站。来源：`\(source.uuidString)`
+        """
+        try placeholder.write(to: file, atomically: true, encoding: .utf8)
+
+        let snapshot = try await store.snapshot()
+        XCTAssertTrue(snapshot.invalidMemoryFiles.isEmpty, snapshot.invalidMemoryFiles.description)
+        let entry = try XCTUnwrap(snapshot.entries.first { $0.relativePath == path })
+        let memory = try await store.readMemory(entry.id)
+        XCTAssertEqual(memory.body, "# Safari DeepSeek 访问\n\n访问 DeepSeek 网站。来源：`\(source.uuidString)`")
+        XCTAssertEqual(memory.sourceIDs, [source])
+        let rewritten = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(rewritten.contains("id: PLACEHOLDER"))
+        XCTAssertTrue(rewritten.contains("id: \(entry.id.uuidString)"))
+        XCTAssertTrue(rewritten.contains("source_ids: [\(source.uuidString)]"))
+
+        let reopened = try LibraryStore(root: root)
+        let again = try await reopened.snapshot()
+        XCTAssertEqual(again.entries.first { $0.relativePath == path }?.id, entry.id,
+                       "The repaired identity is stable across refreshes")
+    }
+
+    func testPlaceholderMemoryIDOnKnownPathKeepsTheIndexedIdentity() async throws {
+        let store = try LibraryStore(root: root)
+        let previous = try await seed(store)
+        let text = try String(contentsOf: previous.fileURL, encoding: .utf8)
+        let broken = text
+            .replacingOccurrences(of: "id: \(previous.id.uuidString)", with: "id: PLACEHOLDER")
+            .replacingOccurrences(of: "应用焦点截图。", with: "外部工具改写的正文。")
+        try broken.write(to: previous.fileURL, atomically: true, encoding: .utf8)
+
+        let snapshot = try await store.snapshot()
+        XCTAssertTrue(snapshot.invalidMemoryFiles.isEmpty, snapshot.invalidMemoryFiles.description)
+        let entry = try XCTUnwrap(snapshot.entries.first { $0.relativePath == previous.relativePath })
+        XCTAssertEqual(entry.id, previous.id, "A known path keeps its identity even when the file's ID is a placeholder")
+        XCTAssertEqual(entry.body, "外部工具改写的正文。")
+        XCTAssertFalse(try String(contentsOf: previous.fileURL, encoding: .utf8).contains("id: PLACEHOLDER"))
+    }
+
     var root: URL!
     override func setUp() async throws { root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
     override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }

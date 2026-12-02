@@ -37,6 +37,24 @@ final class MemoryTests: XCTestCase {
         XCTAssertEqual(found.entries.first?.revision, 2)
     }
 
+    func testInvalidPlaceholderIDNamesTheIDField() throws {
+        let text = """
+        ---
+        id: PLACEHOLDER
+        revision: 1
+        title: "坏文件"
+        ---
+        正文
+        """
+        XCTAssertThrowsError(try MemoryDocument(text)) { error in
+            guard case LibraryError.invalidResult(let message) = error else {
+                return XCTFail("Expected invalidResult, got \(error)")
+            }
+            XCTAssertTrue(message.contains("Memory ID 无效"), message)
+            XCTAssertTrue(message.contains("PLACEHOLDER"), message)
+        }
+    }
+
     func testExternalEditCannotReplaceTheIdentityOfAKnownPath() async throws {
         let store = try LibraryStore(root: root)
         let entry = try await seed(store)
