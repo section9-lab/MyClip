@@ -180,7 +180,7 @@ private struct UsageFixtureView: View {
         try await settle()
         if model.tokenUsageLoaded { break }
     }
-    check(model.tokenUsageLoaded && model.tokenUsage.total.calls == 6, "Entering usage loads actual statistics on demand")
+    check(model.tokenUsageLoaded && model.tokenUsage.total.calls == ClipAgent.allCases.count, "Entering usage loads actual statistics on demand")
     check(scrollViews(host).count == 1, "Usage mounts its own page without the history list")
     try snapshot("usage-light")
     model.organizationSection = .status
@@ -295,7 +295,7 @@ private struct UsageFixtureView: View {
     }
 
     let fixtures: [(String, TokenUsageStatistics)] = [
-        ("all six agents", usageFixture(agents: ClipAgent.allCases, dayCount: 40)),
+        ("all five agents", usageFixture(agents: ClipAgent.allCases, dayCount: 40)),
         ("WorkBuddy only", usageFixture(agents: [.workbuddy], dayCount: 1)),
         ("Cursor only", usageFixture(agents: [.cursor], dayCount: 1)),
         ("zero tokens", usageFixture(agents: ClipAgent.allCases, tokens: 0)),
