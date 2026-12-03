@@ -88,15 +88,12 @@ struct AgentActivationTests {
         try writeExecutable(nestedCodex, contents: "#!/bin/sh\nexit 0\n")
         check(BundledCodexExecutable.find(in: modernCodexApp) == nestedCodex,
               "Codex discovery can fall back to its nested native executable")
-        check(ClipAgent.allCases.count == 6, "The Agent catalog includes all six onboarding choices")
+        check(ClipAgent.allCases.count == 5, "The Agent catalog includes all five onboarding choices")
         let workbuddyApp = discoveryRoot.appendingPathComponent("WorkBuddy.app")
-        let qwenworkApp = discoveryRoot.appendingPathComponent("Renamed QwenWork.app")
         let desktopDiscovery = AgentRuntime(root: discoveryRoot, searchPaths: [],
-            desktopApplications: [.workbuddy: workbuddyApp, .qwenwork: qwenworkApp])
+            desktopApplications: [.workbuddy: workbuddyApp])
         check(desktopDiscovery.availability(of: .workbuddy, customPath: "") == .accountSetup,
               "WorkBuddy account setup is available without its companion CLI")
-        check(desktopDiscovery.availability(of: .qwenwork, customPath: "") == .accountSetup,
-              "QwenWork account setup does not require a bundled desktop engine")
         let workbuddyHost = workbuddyApp.appendingPathComponent("Contents/MacOS/Buddy Runtime")
         try writeExecutable(workbuddyHost, contents: "#!/bin/sh\nexit 0\n")
         let workbuddyInfo = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Buddy Runtime", "CFBundleIdentifier": "myclip.tests.workbuddy"], format: .xml, options: 0)
@@ -112,20 +109,6 @@ struct AgentActivationTests {
               "WorkBuddy never launches a desktop component without a verified external connection")
         check(desktopDiscovery.command(for: .workbuddy, customPath: discoveryRoot.appendingPathComponent("missing-workbuddy").path) == nil,
               "An invalid custom WorkBuddy path cannot silently fall back to the desktop engine")
-        let qwenworkHost = qwenworkApp.appendingPathComponent("Contents/MacOS/QwenWork")
-        try writeExecutable(qwenworkHost, contents: "#!/bin/sh\nexit 0\n")
-        let appInfo = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "QwenWork", "CFBundleIdentifier": "myclip.tests.qwenwork"], format: .xml, options: 0)
-        try appInfo.write(to: qwenworkApp.appendingPathComponent("Contents/Info.plist"))
-        let qwenworkVersion = qwenworkApp.appendingPathComponent("Contents/Resources/agent-sdk/components/flash-cli/1.18.18")
-        let qwenworkEngine = qwenworkVersion.appendingPathComponent("runtime/flash-cli-acp.mjs")
-        try writeExecutable(qwenworkEngine, contents: "// ACP entry point\n")
-        let manifest = #"{"protocol":"acp-stdio","runtime":{"kind":"electron-node","entrypoint":"runtime/flash-cli-acp.mjs","args":[],"env":{"ELECTRON_RUN_AS_NODE":"1"}}}"#
-        try manifest.write(to: qwenworkVersion.appendingPathComponent("engine-manifest.json"), atomically: true, encoding: .utf8)
-        let qwenworkCommand = desktopDiscovery.command(for: .qwenwork, customPath: "")
-        check(qwenworkCommand == nil,
-              "QwenWork accounts wait for managed components instead of launching an unauthenticated desktop engine")
-        check(desktopDiscovery.command(for: .qwenwork, customPath: discoveryRoot.appendingPathComponent("missing-qwenwork").path) == nil,
-              "An invalid custom QwenWork path never falls back to the bundled engine")
         try writeExecutable(discoveryBin.appendingPathComponent("codebuddy"), contents: "#!/bin/sh\nexit 0\n")
         check(desktopDiscovery.availability(of: .workbuddy, customPath: "") == .accountSetup,
               "A personal WorkBuddy CLI does not replace the managed account connection")
@@ -147,8 +130,8 @@ struct AgentActivationTests {
         check(guiDiscovery.sessionCommand(for: .opencode, customPath: "")?.executable == nvmCommand?.executable,
               "Session commands use the same nvm installation as discovery")
         let accountRuntime = AgentRuntime(root: discoveryRoot.appendingPathComponent("AccountRuntime"), searchPaths: [nvmBin.path],
-            desktopApplications: [.workbuddy: workbuddyApp, .qwenwork: qwenworkApp])
-        for agent in [ClipAgent.workbuddy, .qwenwork] {
+            desktopApplications: [.workbuddy: workbuddyApp])
+        for agent in [ClipAgent.workbuddy] {
             check(accountRuntime.availability(of: agent, customPath: "") == .accountSetup,
                   "\(agent.name) account setup does not assume the user's Node/OpenCode is a compatible managed component")
             check(accountRuntime.command(for: agent, customPath: "") == nil,
@@ -158,8 +141,6 @@ struct AgentActivationTests {
             check(accountRuntime.command(for: agent, customPath: "/missing/custom") == nil,
                   "\(agent.name) custom commands never silently become an account bridge")
         }
-        check(SubscriptionAgentCommand.allowsAuthorization(URL(string: "https://gateway.qwenwork.cn/device/selectAccounts")!, provider: .qwenwork),
-              "Qwen authorization accepts its product endpoint")
         check(SubscriptionAgentCommand.allowsAuthorization(URL(string: "https://www.workbuddy.cn/login")!, provider: .workbuddy),
               "WorkBuddy authorization accepts its product endpoint")
         for url in ["http://www.workbuddy.cn/login", "https://www.workbuddy.cn.evil.example/login", "https://evil.example/login",
@@ -222,7 +203,6 @@ struct AgentActivationTests {
             "myclip.opencodePath": root.appendingPathComponent("opencode").path,
             "myclip.cursorPath": root.appendingPathComponent("cursor-agent").path,
             "myclip.workbuddyPath": root.appendingPathComponent("codebuddy").path,
-            "myclip.qwenworkPath": root.appendingPathComponent("qwenwork").path
         ], forName: UserDefaults.argumentDomain)
         func requests(_ agent: ClipAgent, method: String) throws -> [[String: Any]] {
             let log = root.appendingPathComponent("\(agent.rawValue).json.requests")
@@ -392,26 +372,26 @@ struct AgentActivationTests {
         let selection = OnboardingAgentSelection()
         selection.restore(nil)
         let previousOpenCodeConnections = try requests(.opencode, method: "initialize").count
-        let previousQwenWorkConnections = try requests(.qwenwork, method: "initialize").count
+        let previousWorkBuddyConnections = try requests(.workbuddy, method: "initialize").count
         selection.select(.opencode)
-        selection.select(.qwenwork)
+        selection.select(.workbuddy)
         selection.restore(.claude)
-        check(selection.selectedAgent == .qwenwork, "Returning to onboarding preserves its uncommitted selection")
+        check(selection.selectedAgent == .workbuddy, "Returning to onboarding preserves its uncommitted selection")
         check(choosing.preferences.enabledAgent == nil && choosing.agents.values.allSatisfy { $0.phase == .disconnected },
               "Selecting and switching cards never connects or enables an Agent")
         check(try requests(.opencode, method: "initialize").count == previousOpenCodeConnections &&
-              requests(.qwenwork, method: "initialize").count == previousQwenWorkConnections,
+              requests(.workbuddy, method: "initialize").count == previousWorkBuddyConnections,
               "Changing the onboarding selection never launches an Agent process")
         check(await selection.start(using: choosing), "Start using completes after connecting the final selection")
-        check(choosing.preferences.enabledAgent == .qwenwork && choosing.state(.qwenwork).available,
+        check(choosing.preferences.enabledAgent == .workbuddy && choosing.state(.workbuddy).available,
               "Start using connects and enables the final selected Agent")
         check(try requests(.opencode, method: "initialize").count == previousOpenCodeConnections &&
-              requests(.qwenwork, method: "initialize").count == previousQwenWorkConnections + 1,
+              requests(.workbuddy, method: "initialize").count == previousWorkBuddyConnections + 1,
               "Start using launches only the final selected Agent once")
         selection.select(.codex)
         choosing.preferences.codexPath = failingAdapter.path
         check(!(await selection.start(using: choosing)), "A failed connection keeps the setup guide open")
-        check(choosing.preferences.enabledAgent == .qwenwork && !selection.starting,
+        check(choosing.preferences.enabledAgent == .workbuddy && !selection.starting,
               "A failed start preserves the working Agent and allows another attempt")
         choosing.preferences.codexPath = previousCodexPath
         check(await selection.start(using: choosing), "Start using can retry after a failed connection")
@@ -420,7 +400,7 @@ struct AgentActivationTests {
         let skipping = OnboardingAgentSelection()
         check(await skipping.start(using: choosing), "Start using can skip Agent setup without a selection")
         check(choosing.preferences.enabledAgent == nil, "Skipping Agent setup does not enable an Agent")
-        let iconNames = ["OpenAIBlossom", "CursorIcon", "WorkBuddyIcon", "QwenWorkIcon"]
+        let iconNames = ["OpenAIBlossom", "CursorIcon", "WorkBuddyIcon"]
         let iconImages = iconNames.compactMap { name -> NSImage? in
             let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
                 .appendingPathComponent("MyClip/Assets.xcassets/\(name).imageset")
@@ -442,7 +422,7 @@ struct AgentActivationTests {
                 try await Task.sleep(for: .milliseconds(20))
             }
             let height = host.fittingSize.height
-            check(height > 0 && height <= 400, "Six Agent cards fit the onboarding column at width \(Int(width))")
+            check(height > 0 && height <= 400, "Five Agent cards fit the onboarding column at width \(Int(width))")
             host.setFrameSize(NSSize(width: width, height: max(1, height)))
             if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                 host.cacheDisplay(in: host.bounds, to: bitmap)

@@ -40,7 +40,7 @@ struct AgentRuntime {
     private var defaultSearchPaths: [String] {
         let home = homeDirectory.path
         let inheritedPaths = (inheritedEnvironment["PATH"] ?? "").split(separator: ":").map(String.init)
-        let userPaths = ["\(home)/.local/bin", "\(home)/.opencode/bin", "\(home)/.codebuddy/bin", "\(home)/.qwenwork/bin"]
+        let userPaths = ["\(home)/.local/bin", "\(home)/.opencode/bin", "\(home)/.codebuddy/bin"]
         let systemPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         let nvmDirectory = inheritedEnvironment["NVM_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
             ?? homeDirectory.appendingPathComponent(".nvm")
@@ -61,7 +61,6 @@ struct AgentRuntime {
         case .claude: bundleID = "com.anthropic.claudefordesktop"
         case .cursor: bundleID = "com.todesktop.230313mzl4w4u92"
         case .workbuddy: bundleID = "com.tencent.workbuddy.mac"
-        case .qwenwork: bundleID = "cn.qwenwork.desktop.mac"
         case .opencode: return nil
         }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
@@ -90,7 +89,7 @@ struct AgentRuntime {
             return usesDesktopBundle(executable, agent: agent) ? .desktopConnector : .connector
         }
         if !customPath.isEmpty { return .missing }
-        if agent == .workbuddy || agent == .qwenwork {
+        if agent == .workbuddy {
             return .accountSetup
         }
         if let executable = cliExecutable(for: agent, customPath: customPath) {
@@ -100,7 +99,7 @@ struct AgentRuntime {
     }
 
     func command(for agent: ClipAgent, customPath: String) -> ACPCommand? {
-        if customPath.isEmpty, agent == .workbuddy || agent == .qwenwork {
+        if customPath.isEmpty, agent == .workbuddy {
             return accountCommand(for: agent)
         }
         let locations = customPath.isEmpty
@@ -113,7 +112,7 @@ struct AgentRuntime {
     /// Account connections always use MyClip-managed components, regardless of
     /// the user's shell, installed desktop applications, or personal Agent config.
     private func accountCommand(for agent: ClipAgent) -> ACPCommand? {
-        guard agent == .workbuddy || agent == .qwenwork,
+        guard agent == .workbuddy,
               let manifest = componentManifest ?? (try? ManagedRuntimeManifest.load()),
               let directory = ManagedAgentRuntime.readyDirectory(root: root, manifest: manifest) else { return nil }
         var env = environment
@@ -126,7 +125,7 @@ struct AgentRuntime {
     }
 
     func usesAccountBridge(_ agent: ClipAgent, customPath: String) -> Bool {
-        customPath.isEmpty && (agent == .workbuddy || agent == .qwenwork)
+        customPath.isEmpty && agent == .workbuddy
     }
 
     private func usesDesktopBundle(_ executable: URL, agent: ClipAgent) -> Bool {
@@ -149,7 +148,7 @@ struct AgentRuntime {
     }
 
     func install(_ agent: ClipAgent) async throws {
-        if agent == .workbuddy || agent == .qwenwork {
+        if agent == .workbuddy {
             let manifest = try componentManifest ?? ManagedRuntimeManifest.load()
             _ = try await ManagedAgentRuntime(root: root, manifest: manifest).prepare()
             return

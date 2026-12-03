@@ -57,7 +57,7 @@ private actor FixtureAccountStorage: AgentAccountStorage {
             let accountClient = ACPClient(accountStorage: storage)
             var accountCommand = ACPCommand(executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: [accountFixture.path],
                 environment: ["FIXTURE_ACCOUNT_ALLOWED": allowed ? "1" : "0"])
-            if allowed { accountCommand.accountContext = AgentAccountContext(provider: .qwenwork, scope: root) }
+            if allowed { accountCommand.accountContext = AgentAccountContext(provider: .workbuddy, scope: root) }
             let events = Task { () -> (Bool, Double?) in
                 var sawAuthorization = false
                 for await event in accountClient.events {
@@ -213,13 +213,13 @@ private actor FixtureAccountStorage: AgentAccountStorage {
         try "#!/bin/sh\nexport MYCLIP_ACP_SCENARIO=terminal_provider_error\nexec /usr/bin/python3 \(quote(fixture.path))\n"
             .write(to: providerError, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: providerError.path)
-        model.preferences.qwenworkPath = providerError.path
-        model.preferences.setSelectedModel(nil, for: .qwenwork)
-        await model.loadAgentModels(.qwenwork, refresh: true)
+        model.preferences.workbuddyPath = providerError.path
+        model.preferences.setSelectedModel(nil, for: .workbuddy)
+        await model.loadAgentModels(.workbuddy, refresh: true)
         let source = try await model.store.snapshot().captures.first!.id
-        let failedJob = try await model.store.enqueue(sourceIDs: [source], agent: .qwenwork)
-        model.preferences.enabledAgent = .qwenwork
-        await model.processNext(immediately: true, jobID: failedJob, agent: .qwenwork)
+        let failedJob = try await model.store.enqueue(sourceIDs: [source], agent: .workbuddy)
+        model.preferences.enabledAgent = .workbuddy
+        await model.processNext(immediately: true, jobID: failedJob, agent: .workbuddy)
         let providerSnapshot = try await model.store.snapshot()
         let providerRecords = try await model.store.executionRecords(jobID: failedJob)
         let providerJob = providerSnapshot.jobs.first(where: { $0.id == failedJob })

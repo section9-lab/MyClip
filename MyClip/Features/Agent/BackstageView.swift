@@ -2033,7 +2033,6 @@ struct UsageDashboard: View {
         case .opencode: .green
         case .cursor: .purple
         case .workbuddy: .teal
-        case .qwenwork: .indigo
         }
     }
 

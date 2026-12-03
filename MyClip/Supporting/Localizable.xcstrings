@@ -10992,46 +10992,6 @@
         }
       }
     },
-    "千问办公": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QwenWork"
-          }
-        }
-      }
-    },
     "即将": {
       "localizations": {
         "de": {

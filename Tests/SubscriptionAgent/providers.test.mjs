@@ -1,66 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAccount } from '../../MyClip/Core/Resources/SubscriptionAgent/providers.mjs'
-import { decodeQwenBody } from '../../MyClip/Core/Resources/SubscriptionAgent/qwenwork-protocol.mjs'
 
 const originalFetch = globalThis.fetch
-const qwenCredential = { type: 'oauth', access: 'fixture-access', refresh: 'fixture-refresh', deviceToken: 'fixture-access',
-  uid: 'fixture-qwen', accountId: 'Fixture', machineId: 'fixture-machine', deviceChat: true, expires: Date.now() + 3600000 }
 const workCredential = { type: 'oauth', access: 'fixture-access', refresh: 'fixture-refresh', uid: 'fixture-work',
   accountId: 'Fixture', expires: Date.now() + 3600000 }
 const host = value => ({ read: async () => value, save: async next => { value = next }, open: async () => {} })
 const envelope = data => Response.json({ code: 0, data })
 const sse = delta => `data: ${JSON.stringify({ statusCodeValue: 200, body: JSON.stringify({ choices: [{ delta, finish_reason: null }] }) })}\n\n`
-
-test('Qwen live catalog, image payload and structured tool calls use the account protocol', async () => {
-  const requests = []
-  globalThis.fetch = async (input, init = {}) => {
-    const url = new URL(input)
-    assert.equal(url.origin, 'https://gateway.qwenwork.cn')
-    if (url.pathname.endsWith('/model/list')) return Response.json({ qwork: [
-      { key: 'fixture-vision', display_name: 'Fixture Vision', is_vl: true, max_input_tokens: 200000 },
-      { key: 'fixture-text', display_name: 'Fixture Text', is_vl: false, max_input_tokens: 100000 },
-    ] })
-    if (url.pathname.endsWith('/agent_chat_generation')) {
-      requests.push(JSON.parse(decodeQwenBody(init.body)))
-      return new Response(sse({ role: 'assistant', tool_calls: [{ index: 0, id: 'fixture-call', type: 'function',
-        function: { name: 'read', arguments: '{"path":"Memory.md"}' } }] }) + 'data: {"body":"[DONE]"}\n\n',
-      { headers: { 'Content-Type': 'text/event-stream' } })
-    }
-    throw new Error('Unexpected upstream request')
-  }
-  try {
-    const account = await createAccount('qwenwork', host(qwenCredential))
-    const models = await account.models()
-    assert.deepEqual(models.map(m => [m.id, m.images]), [['fixture-vision', true], ['fixture-text', false]])
-    const response = await account.chat({ model: 'fixture-vision', stream: true,
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'Remember this.' },
-        { type: 'image_url', image_url: { url: 'data:image/png;base64,fixture-image' } }] }],
-      tools: [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: { path: { type: 'string' } } } } }] }, AbortSignal.timeout(1000))
-    assert.equal(response.status, 200)
-    assert.match(await response.text(), /fixture-call/)
-    assert.match(JSON.stringify(requests[0].messages), /data:image\/png;base64,fixture-image/)
-    assert.equal(requests[0].tools[0].function.name, 'read')
-    assert.equal(requests[0].business.name, 'MyClip memory')
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('Qwen catalog failure does not invent fallback models', async () => {
-  globalThis.fetch = async () => new Response('unavailable', { status: 503 })
-  try { const account = await createAccount('qwenwork', host(qwenCredential)); await assert.rejects(account.models()) }
-  finally { globalThis.fetch = originalFetch }
-})
-
-test('Qwen remaining-only quota stays distinct from unknown total and used values', async () => {
-  globalThis.fetch = async () => Response.json({ data: { user: { id: 'fixture-qwen' }, plan: { name: 'Fixture plan' },
-    quota: { total: null, used: null, remaining: 2093.5 } } })
-  try {
-    const account = await createAccount('qwenwork', host(qwenCredential))
-    const info = await account.status()
-    assert.equal(info.accountID, 'fixture-qwen')
-    assert.deepEqual(info.credits, { used: null, total: null, remaining: 2093.5 })
-  } finally { globalThis.fetch = originalFetch }
-})
 
 test('WorkBuddy uses the authorized enterprise catalog and meter', async () => {
   globalThis.fetch = async (input, init = {}) => {

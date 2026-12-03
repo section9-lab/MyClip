@@ -93,7 +93,7 @@ private struct UsageFixtureView: View {
     try await model.store.record(image: CapturedImage(image: graphics.makeImage()!), context: capture, agent: .workbuddy,
                                  organize: false, extractedText: "Synthetic layout fixture")
     for index in 0..<105 {
-        let agent: ClipAgent = index.isMultiple(of: 2) ? .workbuddy : .qwenwork
+        let agent: ClipAgent = index.isMultiple(of: 2) ? .workbuddy : .cursor
         let id = try await model.store.enqueue(sourceIDs: [capture.id], agent: agent)
         _ = try await model.store.claimNextJob(immediately: true, jobID: id)
         if index.isMultiple(of: 3) { try await model.store.commit(jobID: id, drafts: []) }
@@ -199,7 +199,7 @@ private struct UsageFixtureView: View {
     window.orderOut(nil)
     try await settle()
     check(!model.organizationUIVisible, "Window occlusion stops organization page work")
-    try await model.store.recordTokenUsage(agent: .qwenwork, usage: TokenUsage(totalTokens: 10, inputTokens: 6, outputTokens: 4))
+    try await model.store.recordTokenUsage(agent: .cursor, usage: TokenUsage(totalTokens: 10, inputTokens: 6, outputTokens: 4))
     await model.refreshIfNeeded()
     check(model.tokenUsage.total.calls == visibleCalls, "Hidden windows do not aggregate token statistics")
     if NSApp.activationPolicy() != .prohibited { NSApp.activate(ignoringOtherApps: true) }
@@ -263,7 +263,7 @@ private struct UsageFixtureView: View {
     check(weekly.count == 1 && weekly[0].tokens == 600 && weekly[0].calls == 3
           && weekly[0].agentTokens[.workbuddy] == 100 && weekly[0].agentTokens[.opencode] == 500,
           "Weekly chart aggregates each Agent without changing the total or request count")
-    for agents in [[ClipAgent.workbuddy], [.qwenwork], ClipAgent.allCases] {
+    for agents in [[ClipAgent.workbuddy], [.cursor], ClipAgent.allCases] {
         let state = UsageFixtureState(usageFixture(agents: agents))
         let host = NSHostingView(rootView: UsageFixtureView(state: state))
         window.contentView = host
@@ -297,7 +297,7 @@ private struct UsageFixtureView: View {
     let fixtures: [(String, TokenUsageStatistics)] = [
         ("all six agents", usageFixture(agents: ClipAgent.allCases, dayCount: 40)),
         ("WorkBuddy only", usageFixture(agents: [.workbuddy], dayCount: 1)),
-        ("Qwen Work only", usageFixture(agents: [.qwenwork], dayCount: 1)),
+        ("Cursor only", usageFixture(agents: [.cursor], dayCount: 1)),
         ("zero tokens", usageFixture(agents: ClipAgent.allCases, tokens: 0)),
         ("unreported tokens", usageFixture(agents: ClipAgent.allCases, tokens: nil)),
         ("empty history", TokenUsageStatistics())

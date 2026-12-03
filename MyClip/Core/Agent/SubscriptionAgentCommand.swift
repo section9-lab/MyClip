@@ -41,14 +41,13 @@ public enum SubscriptionAgentCommand {
     public static func allowsAuthorization(_ url: URL, provider: ClipAgent) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, let host = url.host else { return false }
         switch provider {
-        case .qwenwork: return host == "gateway.qwenwork.cn"
         case .workbuddy: return host == "www.workbuddy.cn" || host == "workbuddy.cn"
         default: return false
         }
     }
     /// Source controlled bridge resources are read directly from MyClipCore's bundle.
     public static func make(provider: ClipAgent, node: URL, engine: ACPCommand, runtimeRoot: URL) -> ACPCommand? {
-        guard provider == .qwenwork || provider == .workbuddy,
+        guard provider == .workbuddy,
               let resource = Bundle.module.url(forResource: "agent", withExtension: "mjs", subdirectory: "Resources/SubscriptionAgent") else { return nil }
         var command = ACPCommand(executable: node,
             arguments: [resource.path, provider.rawValue, runtimeRoot.appendingPathComponent("Accounts/" + provider.rawValue).path,

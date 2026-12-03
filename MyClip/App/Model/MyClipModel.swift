@@ -16,7 +16,6 @@ final class ClipPreferences: ObservableObject {
     @Published var opencodePath: String { didSet { defaults.set(opencodePath, forKey: "myclip.opencodePath") } }
     @Published var cursorPath: String { didSet { defaults.set(cursorPath, forKey: "myclip.cursorPath") } }
     @Published var workbuddyPath: String { didSet { defaults.set(workbuddyPath, forKey: "myclip.workbuddyPath") } }
-    @Published var qwenworkPath: String { didSet { defaults.set(qwenworkPath, forKey: "myclip.qwenworkPath") } }
     @Published private(set) var agentModels: [String: String] { didSet { defaults.set(agentModels, forKey: "myclip.agentModels") } }
     @Published var mcpClients: Set<MCPClient> { didSet { defaults.set(mcpClients.map(\.rawValue).sorted(), forKey: "myclip.mcpClients") } }
 
@@ -34,7 +33,6 @@ final class ClipPreferences: ObservableObject {
         opencodePath = defaults.string(forKey: "myclip.opencodePath") ?? ""
         cursorPath = defaults.string(forKey: "myclip.cursorPath") ?? ""
         workbuddyPath = defaults.string(forKey: "myclip.workbuddyPath") ?? ""
-        qwenworkPath = defaults.string(forKey: "myclip.qwenworkPath") ?? ""
         agentModels = defaults.dictionary(forKey: "myclip.agentModels") as? [String: String] ?? [:]
         mcpClients = defaults.stringArray(forKey: "myclip.mcpClients").map { Set($0.compactMap(MCPClient.init(rawValue:))) } ?? [.codex, .claudeCode]
     }
@@ -46,7 +44,6 @@ final class ClipPreferences: ObservableObject {
         case .opencode: opencodePath
         case .cursor: cursorPath
         case .workbuddy: workbuddyPath
-        case .qwenwork: qwenworkPath
         }
     }
 

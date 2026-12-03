@@ -19,7 +19,7 @@ for line in sys.stdin:
             ("read", "read", {}),
             ("save", "save", {"credential": {"type": "oauth", "uid": "fixture", "access": "fixture-rotated"}}),
             ("bad-url", "open_url", {"url": "https://unrelated.example/login"}),
-            ("good-url", "open_url", {"url": "https://gateway.qwenwork.cn/device/selectAccounts"}),
+            ("good-url", "open_url", {"url": "https://www.workbuddy.cn/login"}),
             ("status", "status", {"account": "Fixture", "accountID": "fixture", "plan": "Fixture plan",
                                    "credits": {"used": None, "total": None, "remaining": 42.5}}),
         ]:

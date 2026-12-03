@@ -32,7 +32,7 @@ private actor FixtureRuntimeFetcher: ManagedRuntimeFetching {
                 homeDirectory: root.appendingPathComponent("Fresh User"), inheritedEnvironment: ["PATH": "/usr/bin:/bin"])
             print("Preparing real managed runtime with no desktop apps or user executables in discovery.")
             try await runtime.install(.workbuddy)
-            for agent in [ClipAgent.workbuddy, .qwenwork] {
+            for agent in [ClipAgent.workbuddy] {
                 guard let preparedCommand = runtime.command(for: agent, customPath: ""), preparedCommand.accountContext?.provider == agent,
                       preparedCommand.executable.path.hasPrefix(root.path + "/") else { throw URLError(.cannotCreateFile) }
                 let client = ACPClient(accountStorage: CleanProfileCredentials())
@@ -93,8 +93,8 @@ private actor FixtureRuntimeFetcher: ManagedRuntimeFetching {
         let installer = ManagedAgentRuntime(root: userA, manifest: manifest, fetcher: fetcher)
         let clean = AgentRuntime(root: userA, searchPaths: [], desktopApplications: [:], homeDirectory: root.appendingPathComponent("Fresh Home"),
                                  inheritedEnvironment: ["PATH": "/usr/bin:/bin"], componentManifest: manifest)
-        check(clean.availability(of: .workbuddy, customPath: "") == .accountSetup && clean.availability(of: .qwenwork, customPath: "") == .accountSetup,
-              "Fresh users can connect both account providers without any installed desktop app or CLI")
+        check(clean.availability(of: .workbuddy, customPath: "") == .accountSetup,
+              "A fresh user can connect the WorkBuddy account without any installed desktop app or CLI")
         check(clean.command(for: .workbuddy, customPath: "") == nil, "Unprepared components are never advertised as ready")
         async let first = installer.prepare()
         async let second = installer.prepare()
@@ -102,7 +102,7 @@ private actor FixtureRuntimeFetcher: ManagedRuntimeFetching {
         let initialFetches = await fetcher.count()
         check(a == b && initialFetches == 2, "Concurrent setup downloads one copy of each verified component")
         check(fm.fileExists(atPath: a.appendingPathComponent("LICENSE.node").path), "Downloaded runtime retains its license")
-        for agent in [ClipAgent.workbuddy, .qwenwork] {
+        for agent in [ClipAgent.workbuddy] {
             let command = clean.command(for: agent, customPath: "")
             check(command?.executable == a.appendingPathComponent("node") && command?.arguments.contains(a.appendingPathComponent("opencode").path) == true,
                   "\(agent.rawValue) uses the managed runtime in paths containing Unicode and spaces")

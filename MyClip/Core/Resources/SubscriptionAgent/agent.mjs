@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { createAccount, AccountError, safeError } from './providers.mjs'
 
 const [provider, stateDirectory, enginePath, ...engineArgs] = process.argv.slice(2)
-if (!['qwenwork', 'workbuddy'].includes(provider) || !stateDirectory || !enginePath) process.exit(2)
+if (provider !== 'workbuddy' || !stateDirectory || !enginePath) process.exit(2)
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const waiting = new Map(), engineWaiting = new Map()
 let serial = 0, engine, gateway, account, catalog = [], initialization, initializing
@@ -102,7 +102,7 @@ async function startEngine() {
     const baseURL = await listen()
     const config = {
       enabled_providers: [provider], model: provider + '/' + usable.id, small_model: provider + '/' + usable.id,
-      provider: { [provider]: { name: provider === 'workbuddy' ? 'WorkBuddy 账号' : '千问办公账号',
+      provider: { [provider]: { name: 'WorkBuddy 账号',
         npm: '@ai-sdk/openai-compatible', options: { baseURL, apiKey: localKey },
         models: Object.fromEntries(catalog.map(m => [m.id, { name: m.name, attachment: m.images, tool_call: m.tools,
           limit: { context: m.context || 200000, output: m.output || 32000 },
@@ -160,7 +160,7 @@ async function handle(method, params) {
     initialization = params
     return { protocolVersion: 1, agentInfo: { name: 'myclip-' + provider, version: '1.0.0' },
       agentCapabilities: { promptCapabilities: { image: true } },
-      authMethods: [{ id: 'desktop-account', name: provider === 'workbuddy' ? '登录 WorkBuddy 账号' : '登录千问办公账号' }] }
+      authMethods: [{ id: 'desktop-account', name: '登录 WorkBuddy 账号' }] }
   }
   if (method === 'authenticate') {
     if (engine) throw new AccountError('请结束当前连接后重新授权。', 409)

@@ -163,7 +163,6 @@ extension MyClipModel {
     func hasLoginCommand(_ agent: ClipAgent) -> Bool {
         guard !runtime.usesAccountBridge(agent, customPath: preferences.path(for: agent)) else { return false }
         return agent != .codex && agent != .workbuddy && isInstalled(agent)
-            && (agent != .qwenwork || runtime.sessionCommand(for: agent, customPath: preferences.path(for: agent)) != nil)
     }
 
     func copyLoginCommand(for agent: ClipAgent) {
@@ -172,7 +171,7 @@ extension MyClipModel {
         let login: String
         switch agent {
         case .claude: login = quotedPath + " --cli auth login --claudeai"
-        case .opencode, .qwenwork: login = quotedPath + " auth login"
+        case .opencode: login = quotedPath + " auth login"
         case .cursor: login = quotedPath + " login"
         case .codex, .workbuddy: return
         }
